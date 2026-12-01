@@ -37,7 +37,7 @@ import WebTopBar from '@/components/WebTopBar.vue';
 import BottomNav from '@/components/BottomNav.vue';
 
 const route = useRoute();
-const isAuthPage = computed(() => route.path === '/login');
+const isAuthPage = computed(() => route.path === '/login' || route.path.startsWith('/backoffice'));
 const isDokterPage = computed(() => route.path === '/dokter');
 
 onMounted(() => {

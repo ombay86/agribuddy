@@ -1,13 +1,20 @@
 import { Router, Request, Response } from 'express';
+import crypto from 'crypto';
 import { plannerService } from '../services/plannerService.js';
 import { db } from '../database/db.js';
 
 const router = Router();
 
+const isUserJoko = (uid: string) => uid === 'usr_petani' || uid === 'usr_001' || uid === 'pak_joko';
+
 // POST /calculate
 router.post('/calculate', (req: Request, res: Response) => {
   const payload = req.body;
-  const userId = (req.query.user_id as string) || "usr_petani";
+  const userId =
+    (req.query.user_id as string) ||
+    (req.headers['x-user-id'] as string) ||
+    payload.user_id ||
+    "usr_petani";
 
   if (!payload.land_size_ha || payload.land_size_ha <= 0) {
     return res.status(400).json({ detail: "Luas lahan harus lebih besar dari 0 Ha." });
@@ -36,12 +43,53 @@ router.post('/calculate', (req: Request, res: Response) => {
     db.insert("farm_plans", plan);
   }
 
+  // Simpan ke histori perencanaan RAB (kecuali jika diminta skip_history, misal saat preview internal)
+  if (!payload.skip_history) {
+    const historyEntry = {
+      ...plan,
+      id: `rab_${crypto.randomBytes(4).toString('hex')}`,
+      plan_name: payload.plan_name || `Rencana ${plan.commodity} (${plan.land_size_ha} Ha)`,
+      ownership_type: payload.ownership_type || 'MILIK_SENDIRI',
+      rental_cost: Number(payload.rental_cost) || 0,
+      created_at: new Date().toISOString()
+    };
+    db.insert("farm_plan_history", historyEntry);
+  }
+
   res.json(plan);
+});
+
+// GET /history
+router.get('/history', (req: Request, res: Response) => {
+  const userId =
+    (req.query.user_id as string) ||
+    (req.headers['x-user-id'] as string) ||
+    "usr_petani";
+
+  const allHistory = db.getCollection("farm_plan_history");
+  const userHistory = allHistory
+    .filter((h: any) => h.user_id === userId || (isUserJoko(userId) && isUserJoko(h.user_id)))
+    .sort((a: any, b: any) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
+
+  res.json(userHistory);
+});
+
+// DELETE /history/:historyId
+router.delete('/history/:historyId', (req: Request, res: Response) => {
+  const { historyId } = req.params;
+  const success = db.delete("farm_plan_history", historyId);
+  if (!success) {
+    return res.status(404).json({ detail: "Riwayat perencanaan RAB tidak ditemukan." });
+  }
+  res.json({ message: "Riwayat perencanaan RAB berhasil dihapus.", id: historyId });
 });
 
 // GET /active
 router.get('/active', (req: Request, res: Response) => {
-  const userId = (req.query.user_id as string) || "usr_petani";
+  const userId =
+    (req.query.user_id as string) ||
+    (req.headers['x-user-id'] as string) ||
+    "usr_petani";
   const dbPlans = db.getCollection("farm_plans");
   let plan = dbPlans.find((p: any) => p.user_id === userId);
 

@@ -78,7 +78,14 @@ export interface UserProfile {
   phone_number: string;
   full_name: string;
   username?: string;
+  address?: string;
+  province?: string;
+  city?: string;
+  district?: string;
+  subdistrict?: string;
   village: string;
+  latitude?: number;
+  longitude?: number;
   commodity?: string;
   land_size_ha?: number;
   whatsapp_number: string;
@@ -132,6 +139,7 @@ export interface HarvestItem {
   total_weight_kg: number;
   harvest_date: string;
   status: string;
+  selling_price_per_kg?: number;
   notes?: string;
 }
 
@@ -144,6 +152,7 @@ export interface MarketPrice {
 }
 
 export interface DiagnosisResult {
+  is_rice_leaf?: boolean;
   disease_name: string;
   english_name: string;
   confidence: number;
@@ -151,6 +160,7 @@ export interface DiagnosisResult {
   symptoms: string[];
   actions: string[];
   detected_at: string;
+  ai_provider?: string;
 }
 
 export interface AIChatMessage {
@@ -352,6 +362,11 @@ export interface FarmPlan {
   soil_type: string;
   water_source: string;
   location: string;
+  address?: string;
+  province?: string;
+  city?: string;
+  district?: string;
+  subdistrict?: string;
   latitude?: number;
   longitude?: number;
   coordinates_label?: string;
@@ -383,6 +398,14 @@ export interface EcosystemServiceItem {
   price: number;
   price_unit: string;
   location: string;
+  address?: string;
+  province?: string;
+  city?: string;
+  district?: string;
+  subdistrict?: string;
+  latitude?: number;
+  longitude?: number;
+  service_radius_km?: number;
   phone: string;
   description: string;
   tags: string[];
@@ -394,6 +417,7 @@ export interface EcosystemServiceItem {
 export interface Collaborator {
   id: string;
   user_id?: string;
+  username?: string;
   name: string;
   role: string;
   share_percentage: number;
@@ -412,6 +436,39 @@ export interface CapitalExpense {
   date: string;
 }
 
+export interface FarmPlanHistoryItem extends FarmPlan {
+  id: string;
+  plan_name: string;
+  ownership_type?: string;
+  rental_cost?: number;
+  created_at: string;
+}
+
+export interface ActivityLog {
+  id: string;
+  type: 'CREATED' | 'ACTIVATED' | 'PHASE_UPDATED' | 'EXPENSE_ADDED' | 'EXPENSE_DELETED' | 'UPDATED' | 'COMPLETED' | string;
+  title: string;
+  detail: string;
+  actor?: string;
+  timestamp: string;
+  iso_time?: string;
+}
+
+export interface HarvestResultSummary {
+  actual_yield_kg: number;
+  actual_selling_price_per_kg: number;
+  actual_revenue: number;
+  planned_budget: number;
+  actual_total_cost: number;
+  budget_variance: number;
+  hpp_per_kg: number;
+  actual_net_profit: number;
+  actual_roi_percentage: number;
+  harvest_date: string;
+  completed_at: string;
+  notes?: string;
+}
+
 export interface Farmland {
   id: string;
   user_id: string;
@@ -419,6 +476,8 @@ export interface Farmland {
   name: string;
   status?: 'DRAFT' | 'ACTIVE' | 'COMPLETED';
   land_size_ha: number;
+  ownership_type?: string;
+  rental_cost?: number;
   commodity: string;
   soil_type: string;
   water_source: string;
@@ -428,9 +487,14 @@ export interface Farmland {
   collaborators: Collaborator[];
   capital_expenses: CapitalExpense[];
   timeline_phases?: TimelinePhase[];
+  budget_items?: BudgetItem[];
+  financial_summary?: FinancialSummary | null;
   total_budget?: number;
   planting_date?: string;
   target_harvest_date?: string;
+  completed_at?: string;
+  harvest_summary?: HarvestResultSummary;
+  activity_logs?: ActivityLog[];
   created_at?: string;
 }
 
@@ -679,6 +743,16 @@ export const api = {
       body: JSON.stringify({ ...data, user_id: uid }),
     });
     if (!res.ok) throw new Error('Gagal mencatat panen');
+    return res.json();
+  },
+
+  async updateHarvest(harvestId: string, data: Partial<HarvestItem>): Promise<HarvestItem> {
+    const res = await fetch(`${BASE_URL}/harvest/${harvestId}`, {
+      method: 'PUT',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error('Gagal memperbarui catatan panen');
     return res.json();
   },
 
@@ -938,7 +1012,10 @@ export const api = {
 
   // --- RENCANA TANI AI & KALKULATOR MODAL ---
   async getActiveFarmPlan(): Promise<FarmPlan> {
-    const res = await fetch(`${BASE_URL}/farm-plan/active`);
+    const uid = getActiveUserId();
+    const res = await fetch(`${BASE_URL}/farm-plan/active?user_id=${encodeURIComponent(uid)}`, {
+      headers: getAuthHeaders(),
+    });
     if (!res.ok) throw new Error('Gagal memuat rencana tani aktif');
     return res.json();
   },
@@ -954,17 +1031,38 @@ export const api = {
     coordinates_label?: string;
     ownership_type?: string;
     rental_cost?: number;
+    plan_name?: string;
+    skip_history?: boolean;
   }): Promise<FarmPlan> {
-    const res = await fetch(`${BASE_URL}/farm-plan/calculate`, {
+    const uid = getActiveUserId();
+    const res = await fetch(`${BASE_URL}/farm-plan/calculate?user_id=${encodeURIComponent(uid)}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ ...payload, user_id: uid }),
     });
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.detail || 'Gagal mengalkulasi rencana tani');
     }
+    return res.json();
+  },
+
+  async getFarmPlanHistory(userId?: string): Promise<FarmPlanHistoryItem[]> {
+    const uid = userId || getActiveUserId();
+    const res = await fetch(`${BASE_URL}/farm-plan/history?user_id=${encodeURIComponent(uid)}`, {
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) throw new Error('Gagal memuat riwayat perencanaan RAB');
+    return res.json();
+  },
+
+  async deleteFarmPlanHistory(historyId: string): Promise<any> {
+    const res = await fetch(`${BASE_URL}/farm-plan/history/${historyId}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) throw new Error('Gagal menghapus riwayat RAB');
     return res.json();
   },
 
@@ -983,12 +1081,18 @@ export const api = {
   },
 
   // --- KATALOG & MARKETPLACE LAYANAN ---
-  async getCatalogServices(category?: string, search?: string): Promise<EcosystemServiceItem[]> {
+  async getCatalogServices(category?: string, search?: string, lat?: number, lon?: number): Promise<EcosystemServiceItem[]> {
     const params = new URLSearchParams();
     if (category && category !== 'SEMUA') params.append('category', category);
     if (search) params.append('search', search);
+    if (lat !== undefined && lon !== undefined) {
+      params.append('lat', String(lat));
+      params.append('lon', String(lon));
+    }
     const q = params.toString() ? `?${params.toString()}` : '';
-    const res = await fetch(`${BASE_URL}/catalog/services${q}`);
+    const res = await fetch(`${BASE_URL}/catalog/services${q}`, {
+      headers: getAuthHeaders()
+    });
     if (!res.ok) throw new Error('Gagal memuat katalog layanan');
     return res.json();
   },
@@ -1007,6 +1111,9 @@ export const api = {
     price: number;
     price_unit: string;
     location: string;
+    latitude?: number;
+    longitude?: number;
+    service_radius_km?: number;
     description: string;
     image_url?: string;
     promo_tag?: string;
@@ -1044,22 +1151,28 @@ export const api = {
   // --- MULTI-FARMLAND & KOLABORATOR & BUKU MODAL ---
   async getFarmlands(userId?: string): Promise<Farmland[]> {
     const params = new URLSearchParams();
-    if (userId) params.append('user_id', userId);
-    const res = await fetch(`${BASE_URL}/farmlands?${params.toString()}`);
+    const uid = userId || getActiveUserId();
+    if (uid) params.append('user_id', uid);
+    const res = await fetch(`${BASE_URL}/farmlands?${params.toString()}`, {
+      headers: getAuthHeaders(),
+    });
     if (!res.ok) throw new Error('Gagal memuat daftar lahan sawah');
     return res.json();
   },
 
   async getFarmlandDetail(farmId: string): Promise<Farmland> {
-    const res = await fetch(`${BASE_URL}/farmlands/${farmId}`);
+    const res = await fetch(`${BASE_URL}/farmlands/${farmId}`, {
+      headers: getAuthHeaders(),
+    });
     if (!res.ok) throw new Error('Gagal memuat detail lahan sawah');
     return res.json();
   },
 
-  async createFarmland(data: Partial<Farmland>, userId: string = 'usr_petani'): Promise<Farmland> {
-    const res = await fetch(`${BASE_URL}/farmlands?user_id=${userId}`, {
+  async createFarmland(data: Partial<Farmland>, userId?: string): Promise<Farmland> {
+    const uid = userId || getActiveUserId();
+    const res = await fetch(`${BASE_URL}/farmlands?user_id=${encodeURIComponent(uid)}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(data),
     });
     if (!res.ok) throw new Error('Gagal menambahkan lahan sawah baru');
@@ -1069,7 +1182,7 @@ export const api = {
   async updateFarmland(farmId: string, data: Partial<Farmland>): Promise<Farmland> {
     const res = await fetch(`${BASE_URL}/farmlands/${farmId}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(data),
     });
     if (!res.ok) throw new Error('Gagal memperbarui data lahan sawah');
@@ -1079,6 +1192,7 @@ export const api = {
   async deleteFarmland(farmId: string): Promise<any> {
     const res = await fetch(`${BASE_URL}/farmlands/${farmId}`, {
       method: 'DELETE',
+      headers: getAuthHeaders(),
     });
     if (!res.ok) throw new Error('Gagal menghapus lahan sawah');
     return res.json();
@@ -1087,7 +1201,7 @@ export const api = {
   async addCollaborator(farmId: string, collaborator: Collaborator): Promise<Farmland> {
     const res = await fetch(`${BASE_URL}/farmlands/${farmId}/collaborators`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(collaborator),
     });
     if (!res.ok) throw new Error('Gagal menambahkan kolaborator');
@@ -1097,6 +1211,7 @@ export const api = {
   async removeCollaborator(farmId: string, collaboratorId: string): Promise<Farmland> {
     const res = await fetch(`${BASE_URL}/farmlands/${farmId}/collaborators/${collaboratorId}`, {
       method: 'DELETE',
+      headers: getAuthHeaders(),
     });
     if (!res.ok) throw new Error('Gagal menghapus kolaborator');
     return res.json();
@@ -1111,7 +1226,7 @@ export const api = {
   }): Promise<any> {
     const res = await fetch(`${BASE_URL}/farmlands/${farmId}/expenses`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Gagal mencatat pengeluaran ke buku modal lahan');
@@ -1119,7 +1234,9 @@ export const api = {
   },
 
   async getFarmExpenses(farmId: string): Promise<CapitalExpense[]> {
-    const res = await fetch(`${BASE_URL}/farmlands/${farmId}/expenses`);
+    const res = await fetch(`${BASE_URL}/farmlands/${farmId}/expenses`, {
+      headers: getAuthHeaders(),
+    });
     if (!res.ok) throw new Error('Gagal memuat buku modal lahan');
     return res.json();
   },
@@ -1127,7 +1244,7 @@ export const api = {
   async updateFarmlandPhase(farmId: string, stepNo: number, status: string, actualCost?: number): Promise<Farmland> {
     const res = await fetch(`${BASE_URL}/farmlands/${farmId}/phases/${stepNo}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ status, actual_cost: actualCost }),
     });
     if (!res.ok) throw new Error('Gagal memperbarui status tahapan budidaya');
@@ -1137,16 +1254,37 @@ export const api = {
   async setActiveFarmlandPhase(farmId: string, activeStepNo: number, plantingDate?: string): Promise<any> {
     const res = await fetch(`${BASE_URL}/farmlands/${farmId}/set-active-phase`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ active_step_no: activeStepNo, planting_date: plantingDate }),
     });
     if (!res.ok) throw new Error('Gagal menyesuaikan fase lapangan');
     return res.json();
   },
 
+  async completeFarmland(farmId: string, payload: {
+    actual_yield_kg: number;
+    actual_selling_price_per_kg: number;
+    actual_total_cost?: number;
+    harvest_date?: string;
+    notes?: string;
+    sync_to_lumbung?: boolean;
+  }): Promise<{ message: string; farmland: Farmland }> {
+    const res = await fetch(`${BASE_URL}/farmlands/${farmId}/complete`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Gagal menyelesaikan siklus panen lahan');
+    }
+    return res.json();
+  },
+
   async deleteFarmExpense(farmId: string, expenseId: string): Promise<any> {
     const res = await fetch(`${BASE_URL}/farmlands/${farmId}/expenses/${expenseId}`, {
       method: 'DELETE',
+      headers: getAuthHeaders(),
     });
     if (!res.ok) throw new Error('Gagal menghapus catatan pengeluaran modal');
     return res.json();
@@ -1292,7 +1430,14 @@ export const api = {
     phone_number: string;
     pin?: string;
     role?: string;
+    address?: string;
+    province?: string;
+    city?: string;
+    district?: string;
+    subdistrict?: string;
     village?: string;
+    latitude?: number;
+    longitude?: number;
     commodity?: string;
     land_size_ha?: number;
     bio?: string;
@@ -1323,6 +1468,16 @@ export const api = {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.detail || 'Gagal masuk. Periksa nomor HP/Username dan PIN Anda.');
     }
+    return res.json();
+  },
+
+  async resetDemoAccount(userId: string): Promise<{ reset: boolean; message: string }> {
+    const res = await fetch(`${BASE_URL}/auth/reset-demo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: userId }),
+    });
+    if (!res.ok) return { reset: false, message: 'Gagal mereset data demo' };
     return res.json();
   },
 

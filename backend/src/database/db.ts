@@ -5,6 +5,13 @@ import crypto from 'crypto';
 import pg from 'pg';
 import { config } from '../config/env.js';
 import { initialSeedData } from './seedData.js';
+import { buildDemoSamplesForUser } from './demoSampleData.js';
+import {
+  protectUserForStorage,
+  hydrateUserFromStorage,
+  isHashedPin,
+  isEncryptedField
+} from '../utils/crypto.js';
 
 const { Pool } = pg;
 
@@ -26,6 +33,7 @@ export class DatabaseManager {
     this.ensureInitialized();
     this.cache = this.readFromDisk();
     this.sanitizeFarmlandsInDb();
+    this.encryptExistingUsersInDb();
   }
 
   private ensureInitialized() {
@@ -88,14 +96,25 @@ export class DatabaseManager {
       console.log('Menghubungkan ke database PostgreSQL...');
       this.pool = new Pool({
         connectionString: dbUrl,
-        ssl: dbUrl.includes('localhost') || dbUrl.includes('127.0.0.1') ? false : { rejectUnauthorized: false }
+        ssl: dbUrl.includes('localhost') || dbUrl.includes('127.0.0.1') ? false : { rejectUnauthorized: false },
+        max: 5,
+        idleTimeoutMillis: 30000,
+        connectionTimeoutMillis: 10000,
+        query_timeout: 15000,
+        statement_timeout: 15000
       });
 
-      const client = await this.pool.connect();
+      const withTimeout = <T>(promise: Promise<T>, ms: number, label: string): Promise<T> =>
+        Promise.race([
+          promise,
+          new Promise<T>((_, reject) => setTimeout(() => reject(new Error(`Timeout (${ms}ms) saat ${label}`)), ms))
+        ]);
+
+      const client = await withTimeout(this.pool.connect(), 10000, 'koneksi PostgreSQL');
       console.log('Berhasil terhubung ke PostgreSQL!');
 
       // Buat tabel penyimpanan permanen jika belum ada
-      await client.query(`
+      await withTimeout(client.query(`
         CREATE TABLE IF NOT EXISTS agribuddy_records (
           collection VARCHAR(64) NOT NULL,
           id VARCHAR(128) NOT NULL,
@@ -105,10 +124,10 @@ export class DatabaseManager {
           PRIMARY KEY (collection, id)
         );
         CREATE INDEX IF NOT EXISTS idx_agribuddy_collection ON agribuddy_records(collection);
-      `);
+      `), 8000, 'membuat tabel');
 
       // Cek apakah sudah ada data di PostgreSQL
-      const countRes = await client.query('SELECT COUNT(*) FROM agribuddy_records');
+      const countRes = await withTimeout(client.query('SELECT COUNT(*) FROM agribuddy_records'), 8000, 'menghitung record');
       const count = parseInt(countRes.rows[0].count, 10);
 
       if (count === 0) {
@@ -133,12 +152,25 @@ export class DatabaseManager {
         }
         console.log(`Berhasil men-seed ${insertedCount} record akun, sawah, dan inventaris ke PostgreSQL!`);
       } else {
-        console.log(`Memuat ${count} record dari PostgreSQL ke server cache...`);
-        const rowsRes = await client.query('SELECT collection, id, data FROM agribuddy_records');
-        const loaded: Record<string, any[]> = {};
-        for (const row of rowsRes.rows) {
-          if (!loaded[row.collection]) loaded[row.collection] = [];
-          loaded[row.collection].push(row.data);
+        console.log(`Memuat ${count} record dari PostgreSQL per koleksi secara bertahap...`);
+        const colsRes = await withTimeout(
+          client.query('SELECT DISTINCT collection FROM agribuddy_records'),
+          8000,
+          'membaca daftar koleksi'
+        );
+        const loaded: Record<string, any[]> = { ...this.cache };
+        for (const colRow of colsRes.rows) {
+          const colName = colRow.collection;
+          try {
+            const rowsRes = await withTimeout(
+              client.query('SELECT id, data FROM agribuddy_records WHERE collection = $1', [colName]),
+              10000,
+              `memuat koleksi ${colName}`
+            );
+            loaded[colName] = rowsRes.rows.map((r: any) => r.data);
+          } catch (colErr: any) {
+            console.warn(`Lewati sinkronisasi koleksi [${colName}]:`, colErr?.message || colErr);
+          }
         }
         this.cache = loaded;
         this.saveToDisk(this.cache); // Sinkronkan ke disk lokal
@@ -148,6 +180,7 @@ export class DatabaseManager {
       client.release();
       this.isPostgresActive = true;
       this.sanitizeFarmlandsInDb();
+      this.encryptExistingUsersInDb();
     } catch (err: any) {
       this.lastPostgresError = err?.message || String(err);
       console.error('Gagal inisialisasi PostgreSQL:', this.lastPostgresError);
@@ -235,6 +268,44 @@ export class DatabaseManager {
     }
   }
 
+  /**
+   * Migrasi otomatis: pastikan seluruh rekaman user di disk & PostgreSQL sudah
+   * menggunakan hashing PIN (scrypt) dan enkripsi field sensitif (AES-256-GCM).
+   */
+  private encryptExistingUsersInDb(): void {
+    const users = this.cache['users'] || [];
+    let migratedCount = 0;
+
+    for (let i = 0; i < users.length; i++) {
+      const u = users[i];
+      if (!u || typeof u !== 'object') continue;
+      const needsPinHash = typeof u.pin === 'string' && u.pin.trim() !== '' && !isHashedPin(u.pin);
+      const needsPhoneEnc = typeof u.phone_number === 'string' && u.phone_number.trim() !== '' && !isEncryptedField(u.phone_number);
+      const needsWaEnc = typeof u.whatsapp_number === 'string' && u.whatsapp_number.trim() !== '' && !isEncryptedField(u.whatsapp_number);
+      const needsAddrEnc = typeof u.address === 'string' && u.address.trim() !== '' && !isEncryptedField(u.address);
+      const needsApiKeyEnc = typeof u.gemini_api_key === 'string' && u.gemini_api_key.trim() !== '' && !isEncryptedField(u.gemini_api_key);
+
+      if (needsPinHash || needsPhoneEnc || needsWaEnc || needsAddrEnc || needsApiKeyEnc || u.encryption_version !== 'v1-aes256gcm-scrypt') {
+        const protectedUser = protectUserForStorage(u);
+        users[i] = protectedUser;
+        migratedCount++;
+
+        if (this.isPostgresActive && this.pool && protectedUser.id) {
+          this.pool.query(
+            `UPDATE agribuddy_records SET data = $1, updated_at = CURRENT_TIMESTAMP WHERE collection = 'users' AND id = $2`,
+            [JSON.stringify(protectedUser), protectedUser.id]
+          ).catch(err => console.error(`Gagal enkripsi user ${protectedUser.id} di PG:`, err.message));
+        }
+      }
+    }
+
+    if (migratedCount > 0) {
+      this.cache['users'] = users;
+      this.saveToDisk(this.cache);
+      console.log(`[Security] Migrasi enkripsi selesai: ${migratedCount} akun pengguna diamankan (AES-256-GCM + scrypt).`);
+    }
+  }
+
   public readRaw(): Record<string, any[]> {
     return this.cache;
   }
@@ -245,7 +316,11 @@ export class DatabaseManager {
   }
 
   public getCollection(collectionName: string): any[] {
-    return this.cache[collectionName] || [];
+    const items = this.cache[collectionName] || [];
+    if (collectionName === 'users') {
+      return items.map((u: any) => hydrateUserFromStorage(u));
+    }
+    return items;
   }
 
   public insert(collectionName: string, item: Record<string, any>): any {
@@ -257,10 +332,12 @@ export class DatabaseManager {
       item.created_at = new Date().toISOString();
     }
 
+    const storedItem = collectionName === 'users' ? protectUserForStorage(item) : item;
+
     if (!this.cache[collectionName]) {
       this.cache[collectionName] = [];
     }
-    this.cache[collectionName].push(item);
+    this.cache[collectionName].push(storedItem);
     this.saveToDisk(this.cache);
 
     // Persistensi asinkron ke PostgreSQL jika aktif
@@ -269,13 +346,13 @@ export class DatabaseManager {
         `INSERT INTO agribuddy_records (collection, id, data) 
          VALUES ($1, $2, $3)
          ON CONFLICT (collection, id) DO UPDATE SET data = $3, updated_at = CURRENT_TIMESTAMP`,
-        [collectionName, item.id, JSON.stringify(item)]
+        [collectionName, storedItem.id, JSON.stringify(storedItem)]
       ).catch(err => {
         console.error(`Gagal menyimpan ke PostgreSQL [${collectionName}]:`, err.message);
       });
     }
 
-    return item;
+    return collectionName === 'users' ? hydrateUserFromStorage(storedItem) : storedItem;
   }
 
   public update(collectionName: string, itemId: string, updates: Record<string, any>): any | null {
@@ -283,12 +360,24 @@ export class DatabaseManager {
     const index = items.findIndex((i: any) => i.id === itemId);
 
     if (index !== -1) {
-      const updatedItem = {
-        ...items[index],
-        ...updates,
+      const cleanUpdates = { ...updates };
+      if (collectionName === 'users') {
+        // Jangan timpa hash PIN lama jika form mengirim PIN kosong
+        if (cleanUpdates.pin === '' || cleanUpdates.pin === undefined || cleanUpdates.pin === null) {
+          delete cleanUpdates.pin;
+        }
+        delete cleanUpdates.has_pin;
+      }
+
+      const baseItem = collectionName === 'users' ? hydrateUserFromStorage(items[index]) : items[index];
+      const mergedItem = {
+        ...baseItem,
+        ...cleanUpdates,
         updated_at: new Date().toISOString()
       };
-      items[index] = updatedItem;
+      const storedItem = collectionName === 'users' ? protectUserForStorage(mergedItem) : mergedItem;
+
+      items[index] = storedItem;
       this.cache[collectionName] = items;
       this.saveToDisk(this.cache);
 
@@ -298,13 +387,13 @@ export class DatabaseManager {
           `INSERT INTO agribuddy_records (collection, id, data) 
            VALUES ($1, $2, $3)
            ON CONFLICT (collection, id) DO UPDATE SET data = $3, updated_at = CURRENT_TIMESTAMP`,
-          [collectionName, itemId, JSON.stringify(updatedItem)]
+          [collectionName, itemId, JSON.stringify(storedItem)]
         ).catch(err => {
           console.error(`Gagal update ke PostgreSQL [${collectionName}/${itemId}]:`, err.message);
         });
       }
 
-      return updatedItem;
+      return collectionName === 'users' ? hydrateUserFromStorage(storedItem) : storedItem;
     }
     return null;
   }
@@ -331,6 +420,124 @@ export class DatabaseManager {
       return true;
     }
     return false;
+  }
+
+  public isDummyUserId(userId?: string): boolean {
+    if (!userId) return false;
+    const clean = String(userId).trim().toLowerCase();
+    const dummyIds = new Set([
+      'usr_petani',
+      'usr_001',
+      'usr_traktor',
+      'usr_pengairan',
+      'usr_cangkul',
+      'usr_distributor',
+      'usr_agen'
+    ]);
+    return dummyIds.has(clean);
+  }
+
+  /**
+   * Mereset seluruh data milik akun dummy/uji coba kembali ke kondisi awal (initialSeedData)
+   * setiap kali pengguna login ulang, tanpa menyentuh data akun pengguna asli yang mendaftar mandiri.
+   */
+  public resetDummyUserData(userId: string): { reset: boolean; collections_reset: string[] } {
+    if (!this.isDummyUserId(userId)) {
+      return { reset: false, collections_reset: [] };
+    }
+
+    const cleanId = String(userId).trim();
+    const matchIds =
+      cleanId === 'usr_petani' || cleanId === 'usr_001'
+        ? new Set(['usr_petani', 'usr_001'])
+        : new Set([cleanId]);
+
+    const belongsToDummy = (col: string, item: any): boolean => {
+      if (!item) return false;
+      if (col === 'users') return matchIds.has(String(item.id || ''));
+      if (col === 'ecosystem_services') return matchIds.has(String(item.provider_id || ''));
+      if (col === 'notifications') {
+        return matchIds.has(String(item.user_id || '')) || matchIds.has(String(item.from_user_id || ''));
+      }
+      if (item.user_id && matchIds.has(String(item.user_id))) return true;
+      // Legacy records tanpa user_id pada koleksi milik Pak Joko
+      if (!item.user_id && matchIds.has('usr_petani') && (col === 'inventory' || col === 'harvests')) {
+        return true;
+      }
+      return false;
+    };
+
+    const targetCollections = [
+      'users',
+      'farmlands',
+      'farm_plans',
+      'farm_plan_history',
+      'inventory',
+      'harvests',
+      'ecosystem_services',
+      'notifications',
+      'ai_chat_sessions'
+    ];
+
+    const resetCols: string[] = [];
+
+    for (const col of targetCollections) {
+      const currentItems = Array.isArray(this.cache[col]) ? this.cache[col] : [];
+      const removedIds: string[] = [];
+      const keptItems = currentItems.filter((item: any) => {
+        if (belongsToDummy(col, item)) {
+          if (item?.id) removedIds.push(item.id);
+          return false;
+        }
+        return true;
+      });
+
+      const seedSource = Array.isArray((initialSeedData as any)[col]) ? (initialSeedData as any)[col] : [];
+      const baseRestored = seedSource
+        .filter((item: any) => belongsToDummy(col, item))
+        .map((item: any) => JSON.parse(JSON.stringify(item)));
+
+      const demoExtrasMap = buildDemoSamplesForUser(cleanId);
+      const extraSamples = Array.isArray(demoExtrasMap[col]) ? demoExtrasMap[col] : [];
+
+      // Gabungkan seed dasar + sampel lengkap demo secara unik berdasarkan id
+      const restoredById = new Map<string, any>();
+      for (const item of [...baseRestored, ...extraSamples]) {
+        if (item?.id && !restoredById.has(item.id)) {
+          restoredById.set(item.id, item);
+        }
+      }
+      const restoredItems = Array.from(restoredById.values());
+
+      this.cache[col] = [...keptItems, ...restoredItems];
+      resetCols.push(col);
+
+      // Sinkronkan ke PostgreSQL jika aktif
+      if (this.isPostgresActive && this.pool) {
+        for (const remId of removedIds) {
+          this.pool.query(
+            `DELETE FROM agribuddy_records WHERE collection = $1 AND id = $2`,
+            [col, remId]
+          ).catch(() => {});
+        }
+        for (const item of restoredItems) {
+          if (item?.id) {
+            this.pool.query(
+              `INSERT INTO agribuddy_records (collection, id, data)
+               VALUES ($1, $2, $3)
+               ON CONFLICT (collection, id) DO UPDATE SET data = $3, updated_at = CURRENT_TIMESTAMP`,
+              [col, item.id, JSON.stringify(item)]
+            ).catch(() => {});
+          }
+        }
+      }
+    }
+
+    this.sanitizeFarmlandsInDb();
+    this.encryptExistingUsersInDb();
+    this.saveToDisk(this.cache);
+    console.log(`[Demo Reset] Data akun uji coba "${cleanId}" berhasil direset ke kondisi awal.`);
+    return { reset: true, collections_reset: resetCols };
   }
 }
 

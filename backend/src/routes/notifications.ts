@@ -5,6 +5,8 @@ import { sanitizeFarmCollaborators } from './farmlands.js';
 
 const router = Router();
 
+const isUserJoko = (uid: string) => uid === 'usr_petani' || uid === 'usr_001' || uid === 'pak_joko';
+
 const sanitizeNotification = (n: any) => ({
   ...n,
   title: (n.title || '').replace(/\p{Extended_Pictographic}/gu, '').replace(/[👤🛒💬✅🔔🌾🚜💧🏪🚚]/gu, '').replace(/\s+/g, ' ').trim()
@@ -19,10 +21,62 @@ router.get('/', (req: Request, res: Response) => {
     return res.json(allNotifs.map(sanitizeNotification).reverse());
   }
 
-  const userNotifs = allNotifs.filter((n: any) => n.user_id === userId);
+  const userNotifs = allNotifs.filter(
+    (n: any) => n.user_id === userId || (isUserJoko(userId) && isUserJoko(n.user_id))
+  );
+
+  // Tambahkan pengingat otomatis dari stok menipis (Buku Tani) bila belum ada
+  const inventory = db.getCollection("inventory").filter(
+    (item: any) => item.user_id === userId || (isUserJoko(userId) && (!item.user_id || isUserJoko(item.user_id)))
+  );
+  const lowStockItems = inventory.filter((i: any) => Number(i.quantity) <= Number(i.min_threshold ?? 2));
+  const syntheticNotifs: any[] = [];
+
+  if (lowStockItems.length > 0) {
+    const names = lowStockItems.slice(0, 2).map((i: any) => `${i.name} (${i.quantity} ${i.unit})`).join(', ');
+    syntheticNotifs.push({
+      id: `sys_lowstock_${userId}_${lowStockItems.length}`,
+      user_id: userId,
+      type: 'LOW_STOCK',
+      title: `Stok Saprotan Menipis (${lowStockItems.length} item)`,
+      message: `${names} mendekati batas minimum. Klik untuk segera cek Gudang Saprotan & pesan restock.`,
+      target_url: '/buku-tani',
+      status: 'INFO',
+      is_read: false,
+      created_at: new Date().toISOString()
+    });
+  }
+
+  // Pengingat fase aktif lahan berjalan
+  const activeFarms = db.getCollection("farmlands").filter(
+    (f: any) =>
+      (f.user_id === userId || (isUserJoko(userId) && isUserJoko(f.user_id))) &&
+      f.status !== 'DRAFT' &&
+      f.status !== 'COMPLETED'
+  );
+  if (activeFarms.length > 0) {
+    const firstFarm = activeFarms[0];
+    const runningPhase = (firstFarm.timeline_phases || []).find((p: any) => p.status === 'SEDANG_BERJALAN');
+    if (runningPhase) {
+      syntheticNotifs.push({
+        id: `sys_phase_${firstFarm.id}_${runningPhase.step_no}`,
+        user_id: userId,
+        type: 'FARM_PHASE',
+        title: `Fase Berjalan: ${firstFarm.name}`,
+        message: `${runningPhase.name} (${runningPhase.day_range}) sedang aktif. Klik untuk pantau progres & buku modal.`,
+        farm_id: firstFarm.id,
+        target_url: `/rencana?tab=kontrol&farm_id=${firstFarm.id}`,
+        status: 'INFO',
+        is_read: false,
+        created_at: firstFarm.updated_at || new Date().toISOString()
+      });
+    }
+  }
+
   // Sort descending by created_at
-  userNotifs.sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  res.json(userNotifs.map(sanitizeNotification));
+  const combined = [...userNotifs, ...syntheticNotifs];
+  combined.sort((a: any, b: any) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
+  res.json(combined.map(sanitizeNotification));
 });
 
 // POST /notifications/:notifId/respond
@@ -133,9 +187,31 @@ router.post('/:notifId/respond', (req: Request, res: Response) => {
   }
 });
 
+// PATCH & POST /notifications/mark-all-read
+const handleMarkAllRead = (req: Request, res: Response) => {
+  const userId = req.query.user_id as string;
+  const allNotifs = db.getCollection("notifications");
+  let updatedCount = 0;
+  for (const n of allNotifs) {
+    if (!userId || n.user_id === userId || (isUserJoko(userId) && isUserJoko(n.user_id))) {
+      if (!n.is_read) {
+        db.update("notifications", n.id, { is_read: true });
+        updatedCount++;
+      }
+    }
+  }
+  res.json({ success: true, updated_count: updatedCount, message: "Semua notifikasi berhasil ditandai telah dibaca." });
+};
+
+router.patch('/mark-all-read', handleMarkAllRead);
+router.post('/mark-all-read', handleMarkAllRead);
+
 // PATCH /notifications/:notifId/read
 router.patch('/:notifId/read', (req: Request, res: Response) => {
   const { notifId } = req.params;
+  if (notifId.startsWith('sys_')) {
+    return res.json({ id: notifId, is_read: true });
+  }
   const updated = db.update("notifications", notifId, { is_read: true });
   if (!updated) {
     return res.status(404).json({ detail: "Notifikasi tidak ditemukan" });

@@ -56,7 +56,7 @@ router.post('/offer-harvest', (req: Request, res: Response) => {
     (payload.notes ? `Catatan: ${payload.notes}\n` : '') +
     `Apakah KUD/Penggilingan siap menyerap panen kami? Terima kasih.`;
 
-  const phone = partner.phone_whatsapp.replace(/\D/g, '');
+  const phone = (partner.phone_whatsapp || '').replace(/\D/g, '');
   const cleanPhone = phone.startsWith('0') ? '62' + phone.substring(1) : phone;
   const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
 

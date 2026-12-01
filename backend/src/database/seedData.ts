@@ -1869,6 +1869,71 @@ export const initialSeedData: Record<string, any[]> = {
       "target_harvest_date": "2026-12-09"
     },
     {
+      "id": "farm_hist_mt1_2026",
+      "name": "Sawah Blok Selatan — MT I 2026 (Selesai Panen)",
+      "status": "COMPLETED",
+      "user_id": "usr_petani",
+      "latitude": -7.2535,
+      "location": "Desa Sukamaju Blok Selatan",
+      "commodity": "Padi Sawah Inpari 32",
+      "longitude": 112.7545,
+      "soil_type": "Lempung Berliat (Subur)",
+      "created_at": "2026-04-02T08:00:00.000Z",
+      "completed_at": "2026-07-22T15:30:00.000Z",
+      "owner_name": "Pak Joko",
+      "land_size_ha": 1.0,
+      "water_source": "Irigasi Teknis Bendungan",
+      "ownership_type": "MILIK_SENDIRI",
+      "rental_cost": 0,
+      "total_budget": 8638750,
+      "collaborators": [
+        {
+          "id": "collab_hist_01",
+          "name": "Mang Udin",
+          "role": "Penggarap & Perawatan Pematang",
+          "phone": "087811223344",
+          "share_percentage": 30,
+          "status": "ACTIVE"
+        }
+      ],
+      "planting_date": "2026-04-05",
+      "target_harvest_date": "2026-07-20",
+      "timeline_phases": [
+        { "step_no": 1, "name": "Fase 1: Olah Tanah & Bajak Garu", "day_range": "H-14 s/d H-1", "duration_days": 14, "status": "SELESAI", "allocated_budget": 1700000, "actual_cost": 1650000 },
+        { "step_no": 2, "name": "Fase 2: Tanam Padi & Persemaian", "day_range": "HST 1 - 15", "duration_days": 15, "status": "SELESAI", "allocated_budget": 1775000, "actual_cost": 1720000 },
+        { "step_no": 3, "name": "Fase 3: Pemupukan & Perawatan Vegetatif", "day_range": "HST 16 - 45", "duration_days": 30, "status": "SELESAI", "allocated_budget": 1990000, "actual_cost": 1890000 },
+        { "step_no": 4, "name": "Fase 4: Proteksi Hama & Generatif", "day_range": "HST 46 - 80", "duration_days": 35, "status": "SELESAI", "allocated_budget": 1023750, "actual_cost": 960000 },
+        { "step_no": 5, "name": "Fase 5: Pengeringan & Panen Raya", "day_range": "HST 81 - 115", "duration_days": 35, "status": "SELESAI", "allocated_budget": 2150000, "actual_cost": 2080000 }
+      ],
+      "capital_expenses": [
+        { "id": "exp_h05", "date": "20 Jul 2026, 16:00 WIB", "amount": 2080000, "source": "MANUAL", "farm_id": "farm_hist_mt1_2026", "category": "LAINNYA", "item_name": "Upah Regu Panen, Perontokan & Angkut Gabah", "order_ref_id": null },
+        { "id": "exp_h04", "date": "02 Jun 2026, 09:15 WIB", "amount": 960000, "source": "MARKETPLACE", "farm_id": "farm_hist_mt1_2026", "category": "OBAT_HAMA", "item_name": "Fungisida & Insektisida Pencegahan Blas + Semprot", "order_ref_id": null },
+        { "id": "exp_h03", "date": "01 Mei 2026, 08:30 WIB", "amount": 1890000, "source": "MARKETPLACE", "farm_id": "farm_hist_mt1_2026", "category": "PUPUK_NUTRISI", "item_name": "Pupuk Urea, NPK Phonska & Pupuk Organik", "order_ref_id": null },
+        { "id": "exp_h02", "date": "06 Apr 2026, 07:45 WIB", "amount": 1720000, "source": "MANUAL", "farm_id": "farm_hist_mt1_2026", "category": "BENIH_BIBIT", "item_name": "Benih Inpari 32 Bersertifikat (25kg) & Upah Tanam Legowo", "order_ref_id": null },
+        { "id": "exp_h01", "date": "02 Apr 2026, 09:00 WIB", "amount": 1650000, "source": "MARKETPLACE", "farm_id": "farm_hist_mt1_2026", "category": "OLAH_TANAH", "item_name": "Sewa Traktor Quick Kubota & Perbaikan Galengan", "order_ref_id": null }
+      ],
+      "harvest_summary": {
+        "actual_yield_kg": 6450,
+        "actual_selling_price_per_kg": 6900,
+        "actual_revenue": 44505000,
+        "planned_budget": 8638750,
+        "actual_total_cost": 8300000,
+        "budget_variance": 338750,
+        "hpp_per_kg": 1287,
+        "actual_net_profit": 36205000,
+        "actual_roi_percentage": 436.2,
+        "harvest_date": "2026-07-20",
+        "completed_at": "2026-07-22T15:30:00.000Z",
+        "notes": "Panen raya kualitas GKP kadar air 15%, terserap penuh oleh Mitra Penggilingan Bpk. Hendra Jaya."
+      },
+      "activity_logs": [
+        { "id": "log_h04", "type": "COMPLETED", "title": "Siklus Panen Selesai & Diarsipkan ke Histori", "detail": "Panen riil 6.450 kg @ Rp 6.900/kg • Omzet Rp 44.505.000 • Laba Bersih Rp 36.205.000 (ROI 436.2%).", "actor": "Pak Joko", "timestamp": "22 Jul 2026, 15:30 WIB", "iso_time": "2026-07-22T15:30:00.000Z" },
+        { "id": "log_h03", "type": "EXPENSE_ADDED", "title": "Pengeluaran Modal: Upah Regu Panen, Perontokan & Angkut Gabah", "detail": "Rp 2.080.000 • Kategori LAINNYA (MANUAL)", "actor": "Pak Joko", "timestamp": "20 Jul 2026, 16:00 WIB", "iso_time": "2026-07-20T09:00:00.000Z" },
+        { "id": "log_h02", "type": "PHASE_UPDATED", "title": "Status Fase 4: Proteksi Hama & Generatif: Selesai", "detail": "Tahapan budidaya diperbarui menjadi Selesai pada Sawah Blok Selatan.", "actor": "Pak Joko", "timestamp": "25 Jun 2026, 11:00 WIB", "iso_time": "2026-06-25T04:00:00.000Z" },
+        { "id": "log_h01", "type": "CREATED", "title": "Petak Lahan Mulai Digarap", "detail": "Sawah Blok Selatan — MT I 2026 (1.0 Ha • Padi Sawah Inpari 32) — Plafon RAB Rp 8.638.750", "actor": "Pak Joko", "timestamp": "02 Apr 2026, 08:00 WIB", "iso_time": "2026-04-02T08:00:00.000Z" }
+      ]
+    },
+    {
       "id": "farm_002",
       "name": "Sawah Blok Timur (Padi Ciherang)",
       "user_id": "usr_petani",

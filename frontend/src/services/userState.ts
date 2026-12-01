@@ -4,7 +4,10 @@ import petani from '@/assets/icons/download.jpg';
 const isLegacyFarmerAvatar = (avatar?: string | null) =>
   avatar === '\u{1F468}\u200D\u{1F33E}' || avatar?.endsWith('/icons/petani.svg') === true;
 
+export type AccountType = 'ADMIN' | 'USER';
+
 export type UserRole = 
+  | 'ADMIN'
   | 'PETANI_MANDIRI' 
   | 'JASA_TRAKTOR' 
   | 'JASA_PENGAIRAN' 
@@ -100,6 +103,18 @@ export const PERSONAS: Record<string, Persona> = {
     location: 'Sentra Penggilingan Km 3',
     avatar: petani,
     specialties: ['Timbangan Digital Terkalibrasi', 'Armada Pick-Up Jemput Lumbung', 'Beli Tunai']
+  },
+  ADMIN: {
+    id: 'usr_admin',
+    role: 'ADMIN',
+    name: 'Administrator AgriBuddy',
+    username: 'admin',
+    badge: 'Administrator',
+    serviceCategory: 'Pengelola Ekosistem',
+    entityName: 'Pusat Kendali AgriBuddy',
+    location: 'Backoffice Pusat',
+    avatar: petani,
+    specialties: ['Manajemen Konten CMS', 'Monitoring Ekosistem', 'Broadcast & Audit Data']
   }
 };
 
@@ -137,6 +152,7 @@ const isAuthenticated = ref<boolean>(initialAuth);
 const userAvatars = ref<Record<string, string | null>>({});
 const userUsernames = ref<Record<string, string | null>>({});
 const userNames = ref<Record<string, string | null>>({});
+const userLocations = ref<Record<string, string | null>>({});
 
 export const getActiveUserId = (): string => {
   if (registeredUser.value && registeredUser.value.id) {
@@ -200,6 +216,17 @@ export const syncUserProfile = async (userId?: string) => {
           };
           localStorage.setItem(`agribuddy_username_${activeUid}`, prof.username);
         }
+        if (prof.village) {
+          userLocations.value = {
+            ...userLocations.value,
+            [activeUid]: prof.village
+          };
+          localStorage.setItem(`agribuddy_location_${activeUid}`, prof.village);
+          if (registeredUser.value?.id === activeUid) {
+            registeredUser.value = { ...registeredUser.value, village: prof.village };
+            localStorage.setItem('agribuddy_registered_user', JSON.stringify(registeredUser.value));
+          }
+        }
         return prof;
       }
     }
@@ -234,8 +261,8 @@ export const useUserState = () => {
         username: userCustomUsername,
         badge: u.category_badge || u.role_label || 'Petani Mandiri',
         serviceCategory: u.commodity || 'Budidaya Pertanian',
-        entityName: u.village || 'Desa Sukamaju',
-        location: u.village || 'Desa Sukamaju',
+        entityName: userLocations.value[u.id] || localStorage.getItem(`agribuddy_location_${u.id}`) || u.village || 'Lokasi belum diatur',
+        location: userLocations.value[u.id] || localStorage.getItem(`agribuddy_location_${u.id}`) || u.village || 'Lokasi belum diatur',
         avatar: !u.avatar || isLegacyFarmerAvatar(u.avatar) ? petani : u.avatar,
         specialties: [u.commodity || 'Padi Inpari 32', `${u.land_size_ha || 1} Ha`],
         customAvatar: userCustomAvatar
@@ -251,10 +278,14 @@ export const useUserState = () => {
     const personaName = userNames.value[base.id]
       || localStorage.getItem(`agribuddy_name_${base.id}`)
       || base.name;
+    const personaLocation = userLocations.value[base.id]
+      || localStorage.getItem(`agribuddy_location_${base.id}`)
+      || base.location;
     return {
       ...base,
       name: personaName,
       username: personaUsername,
+      location: personaLocation,
       customAvatar: personaAvatar
     };
   });
@@ -262,6 +293,19 @@ export const useUserState = () => {
   const currentUserId = computed(() => currentPersona.value.id);
   const customAvatar = computed(() => currentPersona.value.customAvatar);
   const customUsername = computed(() => currentPersona.value.username);
+
+  const accountType = computed<AccountType>(() => {
+    if (
+      activeRole.value === 'ADMIN' ||
+      registeredUser.value?.role === 'ADMIN' ||
+      registeredUser.value?.account_type === 'ADMIN'
+    ) {
+      return 'ADMIN';
+    }
+    return 'USER';
+  });
+
+  const isAdmin = computed<boolean>(() => isAuthenticated.value && accountType.value === 'ADMIN');
   
   const setCustomAvatar = (avatarDataUrl: string | null) => {
     const uid = currentUserId.value;
@@ -316,7 +360,26 @@ export const useUserState = () => {
     }
   };
 
+  const setCustomLocation = (location: string) => {
+    const clean = location.trim();
+    if (!clean) return;
+
+    const uid = currentUserId.value;
+    userLocations.value = { ...userLocations.value, [uid]: clean };
+    localStorage.setItem(`agribuddy_location_${uid}`, clean);
+    if (registeredUser.value) {
+      registeredUser.value = { ...registeredUser.value, village: clean };
+      localStorage.setItem('agribuddy_registered_user', JSON.stringify(registeredUser.value));
+    }
+  };
+
+  const clearAdminTokens = () => {
+    localStorage.removeItem('agribuddy_admin_token');
+    localStorage.removeItem('agribuddy_admin_user');
+  };
+
   const setRole = (role: UserRole) => {
+    if (role !== 'ADMIN') clearAdminTokens();
     registeredUser.value = null;
     localStorage.removeItem('agribuddy_registered_user');
     activeRole.value = role;
@@ -327,6 +390,7 @@ export const useUserState = () => {
   };
 
   const loginWithPersona = (role: UserRole) => {
+    if (role !== 'ADMIN') clearAdminTokens();
     registeredUser.value = null;
     localStorage.removeItem('agribuddy_registered_user');
     activeRole.value = role;
@@ -336,7 +400,49 @@ export const useUserState = () => {
     syncUserProfile();
   };
 
+  const loginAsAdmin = (adminInfo?: { username?: string; name?: string; token?: string }) => {
+    const adminUser = {
+      id: 'usr_admin',
+      full_name: adminInfo?.name || 'Administrator AgriBuddy',
+      username: adminInfo?.username || 'admin',
+      phone_number: '08000000000',
+      role: 'ADMIN',
+      account_type: 'ADMIN',
+      role_label: 'Administrator Ekosistem',
+      category_badge: 'Administrator',
+      village: 'Pusat Kendali AgriBuddy',
+      commodity: 'Manajemen Sistem',
+      land_size_ha: 0
+    };
+    registeredUser.value = adminUser;
+    activeRole.value = 'ADMIN';
+    isAuthenticated.value = true;
+    localStorage.setItem('agribuddy_registered_user', JSON.stringify(adminUser));
+    localStorage.setItem('agribuddy_active_role', 'ADMIN');
+    localStorage.setItem('agribuddy_auth', 'true');
+    localStorage.removeItem('agribuddy_active_farm_id');
+    if (adminInfo?.token) {
+      localStorage.setItem('agribuddy_admin_token', adminInfo.token);
+      localStorage.setItem('agribuddy_admin_user', JSON.stringify({
+        username: adminUser.username,
+        name: adminUser.full_name,
+        role: 'SUPER_ADMIN'
+      }));
+    }
+  };
+
   const loginWithCustomUser = (userData: any) => {
+    const isUserAdmin = userData?.role === 'ADMIN' || userData?.account_type === 'ADMIN';
+    if (!isUserAdmin) {
+      clearAdminTokens();
+    } else if (userData.admin_token) {
+      localStorage.setItem('agribuddy_admin_token', userData.admin_token);
+      localStorage.setItem('agribuddy_admin_user', JSON.stringify({
+        username: userData.username || 'admin',
+        name: userData.full_name || 'Administrator AgriBuddy',
+        role: 'SUPER_ADMIN'
+      }));
+    }
     registeredUser.value = userData;
     activeRole.value = (userData.role || 'PETANI_MANDIRI') as UserRole;
     isAuthenticated.value = true;
@@ -389,13 +495,18 @@ export const useUserState = () => {
   const logout = () => {
     isAuthenticated.value = false;
     registeredUser.value = null;
+    activeRole.value = 'PETANI_MANDIRI';
     localStorage.setItem('agribuddy_auth', 'false');
     localStorage.removeItem('agribuddy_registered_user');
+    localStorage.removeItem('agribuddy_active_role');
     localStorage.removeItem('agribuddy_custom_gemini_api_key');
+    clearAdminTokens();
   };
 
   return {
     activeRole,
+    accountType,
+    isAdmin,
     registeredUser,
     isAuthenticated,
     currentPersona,
@@ -405,8 +516,10 @@ export const useUserState = () => {
     customUsername,
     setCustomUsername,
     setCustomName,
+    setCustomLocation,
     setRole,
     loginWithPersona,
+    loginAsAdmin,
     loginWithCustomUser,
     loginWithCredentials,
     logout,

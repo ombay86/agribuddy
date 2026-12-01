@@ -111,7 +111,7 @@
             <SidebarSubLink
               to="/rencana?tab=rencana"
               label="Rencana Tanam"
-              :active="$route.path === '/rencana' && $route.query.tab !== 'kontrol' && $route.query.tab !== 'ceklis'"
+              :active="$route.path === '/rencana' && $route.query.tab !== 'kontrol' && $route.query.tab !== 'ceklis' && $route.query.tab !== 'histori'"
             >
               <Calculator :size="14" class="shrink-0" />
             </SidebarSubLink>
@@ -123,6 +123,15 @@
               :active="$route.path === '/rencana' && ($route.query.tab === 'kontrol' || $route.query.tab === 'ceklis')"
             >
               <Scale :size="14" class="shrink-0" />
+            </SidebarSubLink>
+
+            <!-- Submenu 3: Histori & Laporan -->
+            <SidebarSubLink
+              to="/rencana?tab=histori"
+              label="Histori & Laporan"
+              :active="$route.path === '/rencana' && $route.query.tab === 'histori'"
+            >
+              <History :size="14" class="shrink-0" />
             </SidebarSubLink>
           </div>
         </div>
@@ -175,15 +184,38 @@
 
     <!-- Sidebar Footer: Cuaca & Tombol Keluar (Expanded View) -->
     <div v-if="!isCollapsed" class="p-4 border-t border-[#99c30c]/20 bg-black/60 space-y-3 shrink-0">
-      <div class="flex items-center justify-between text-[11px]">
-        <div class="flex text-[12px] items-center gap-1.5 font-bold text-slate-300">
-          <span>Cuaca Sukamaju</span>
+      <div class="flex items-center justify-between text-[11px] gap-2">
+        <div class="flex text-[12px] items-center gap-1.5 font-bold text-slate-300 truncate">
+          <span class="truncate">{{ weatherLocationLabel }}</span>
         </div>
-        <span class="text-[#99c30c] font-extrabold">{{ weather?.temp_celsius || 28 }}°C</span>
+        <span class="text-[#99c30c] font-extrabold shrink-0">{{ weather?.temp_celsius || 28 }}°C</span>
       </div>
       <p class="text-[11px] text-slate-400 leading-snug line-clamp-2">
         {{ weather?.advice_title || 'Kondisi sawah optimal untuk budidaya terencana.' }}
       </p>
+
+      <div v-if="isAdmin" class="space-y-1.5">
+        <router-link
+          to="/admin-space"
+          class="w-full py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 border"
+          :class="$route.path === '/admin-space'
+            ? 'bg-[#99c30c] text-[#1a2b0d] border-[#99c30c]'
+            : 'bg-white/5 hover:bg-[#99c30c]/20 text-emerald-200 hover:text-[#c9f23f] border-white/10'"
+          title="Ruang Admin"
+        >
+          <ShieldCheck :size="14" />
+          <span>Ruang Admin</span>
+        </router-link>
+
+        <router-link
+          to="/backoffice"
+          class="w-full py-2 px-3 rounded-xl bg-[#99c30c]/15 hover:bg-[#99c30c] text-[#c9f23f] hover:text-[#1a2b0d] border border-[#99c30c]/30 text-xs font-bold transition-all flex items-center justify-center gap-2"
+          title="Buka Backoffice CMS"
+        >
+          <ShieldCheck :size="14" />
+          <span>Backoffice CMS</span>
+        </router-link>
+      </div>
 
       <button
         @click="handleLogout"
@@ -205,6 +237,15 @@
         <span class="text-[10px] text-[#99c30c]">{{ weather?.temp_celsius || 28 }}°</span>
       </div>
 
+      <router-link
+        v-if="isAdmin"
+        to="/backoffice"
+        class="w-full p-2.5 rounded-xl bg-[#99c30c]/15 hover:bg-[#99c30c] text-[#c9f23f] hover:text-[#1a2b0d] border border-[#99c30c]/30 transition-all flex items-center justify-center active:scale-95"
+        title="Buka Backoffice CMS"
+      >
+        <ShieldCheck :size="16" />
+      </router-link>
+
       <button
         @click="handleLogout"
         class="w-full p-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 hover:text-rose-300 border border-rose-500/20 transition-all flex items-center justify-center active:scale-95"
@@ -217,7 +258,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useUserState } from '@/services/userState';
 import { api, WeatherData } from '@/services/api';
@@ -225,13 +266,13 @@ import {
   Activity, CalendarDays, Sparkles, 
   Package, Store, User, LogOut, 
   CloudSun, PanelLeftClose, PanelLeftOpen,
-  ChevronDown, ChevronRight, Calculator, Scale
+  ChevronDown, ChevronRight, Calculator, Scale, ShieldCheck, History
 } from 'lucide-vue-next';
 import SidebarLink from '@/components/nav/SidebarLink.vue';
 import SidebarSubLink from '@/components/nav/SidebarSubLink.vue';
 
 const router = useRouter();
-const { logout } = useUserState();
+const { logout, isAdmin, currentPersona } = useUserState();
 
 const handleLogout = () => {
   logout();
@@ -251,13 +292,48 @@ const toggleRencanaSubmenu = () => {
 };
 
 const weather = ref<WeatherData | null>(null);
+const detectedWeatherCity = ref<string>('');
+
+const weatherLocationLabel = computed(() => {
+  const loc = detectedWeatherCity.value || weather.value?.location || currentPersona.value?.location || 'Cuaca Sekitar';
+  return loc.startsWith('Cuaca ') ? loc : `Cuaca ${loc.split(',')[0].trim()}`;
+});
 
 const fetchSidebarData = async () => {
-  try {
-    const w = await api.getWeather();
-    weather.value = w;
-  } catch (err) {
-    console.error('Error fetching sidebar data:', err);
+  const loadWithCoords = async (lat?: number, lon?: number, village?: string) => {
+    try {
+      weather.value = await api.getWeather(lat, lon, village);
+    } catch (err) {
+      console.error('Error fetching sidebar data:', err);
+    }
+  };
+
+  if (typeof navigator !== 'undefined' && navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        let areaName = '';
+        try {
+          const resp = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=14&addressdetails=1`
+          );
+          const data = await resp.json();
+          const a = data?.address || {};
+          areaName = a.village || a.suburb || a.city_district || a.town || a.city || a.county || '';
+          if (areaName) detectedWeatherCity.value = areaName;
+        } catch {
+          // ignore reverse geocode error
+        }
+        await loadWithCoords(lat, lon, areaName || undefined);
+      },
+      () => {
+        loadWithCoords(undefined, undefined, currentPersona.value?.location);
+      },
+      { timeout: 6000 }
+    );
+  } else {
+    await loadWithCoords(undefined, undefined, currentPersona.value?.location);
   }
 };
 

@@ -131,15 +131,11 @@
           </div>
         </div>
 
-        <div>
-          <FormLabel>Desa & Kecamatan Domisili</FormLabel>
-          <input
-            v-model="profile.village"
-            type="text"
-            placeholder="Desa & Kecamatan..."
-            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-[#99c30c] font-medium"
-          />
-        </div>
+        <!-- Domisili Terstruktur (Provinsi, Kota, Kecamatan, Kelurahan & Alamat) -->
+        <DomicilePicker
+          v-model="profileDomicile"
+          label="Domisili & Alamat Lengkap"
+        />
 
         <div>
           <FormLabel>Keterangan / Kelompok Tani</FormLabel>
@@ -191,7 +187,7 @@
         >
           <div class="truncate">
             <h5 class="text-xs text-slate-800">{{ serv.title }}</h5>
-            <span class="text-[10px] font-bold text-[#324d1d]">Rp {{ serv.price.toLocaleString('id-ID') }} {{ serv.price_unit }}</span>
+            <span class="text-[10px] font-bold text-[#324d1d]">Rp {{ (Number(serv.price) || 0).toLocaleString('id-ID') }} {{ serv.price_unit }}</span>
           </div>
           <router-link
             to="/katalog"
@@ -362,7 +358,8 @@ import {
 import BaseModal from '@/components/ui/BaseModal.vue';
 import FormLabel from '@/components/ui/FormLabel.vue';
 import PageLayout from '@/components/layout/PageLayout.vue';
-import { showConfirm } from '@/utils/swal';
+import { showConfirm, showSuccess, showError } from '@/utils/swal';
+import DomicilePicker, { type DomicileValue } from '@/components/ui/DomicilePicker.vue';
 import farmer from '@/assets/icons/download.jpg';
 
 const router = useRouter();
@@ -373,7 +370,8 @@ const {
   setCustomAvatar,
   customUsername,
   setCustomUsername,
-  setCustomName
+  setCustomName,
+  setCustomLocation
 } = useUserState();
 
 const isLegacyFarmerAvatar = (avatar?: string | null) =>
@@ -479,17 +477,26 @@ const applySnapshot = () => {
 };
 
 const profile = ref<UserProfile>({
-  id: 'usr_001',
-  phone_number: '08123456789',
-  full_name: 'Pak Joko',
-  username: 'pak_joko',
-  village: 'Desa Sukamaju, Jawa Timur',
-  whatsapp_number: '08123456789',
-  bio: 'Petani Padi Binaan Kelompok Tani Makmur'
+  id: '',
+  phone_number: '',
+  full_name: currentPersona.value.name || '',
+  username: currentPersona.value.username || '',
+  village: currentPersona.value.location || '',
+  whatsapp_number: '',
+  bio: ''
 });
 
 const myServices = ref<EcosystemServiceItem[]>([]);
 const isSaving = ref(false);
+
+const profileDomicile = ref<DomicileValue>({
+  address: '',
+  province: '',
+  city: '',
+  district: '',
+  subdistrict: '',
+  village: '',
+});
 
 const handleUsernameInput = (event: Event) => {
   const target = event.target as HTMLInputElement;
@@ -551,7 +558,7 @@ const handleFileChange = async (event: Event) => {
     profile.value.avatar_url = compressedBase64;
   } catch (err) {
     console.error('Gagal memproses foto profil:', err);
-    alert('Format foto tidak didukung atau terjadi kesalahan.');
+    showError('Gagal Memproses Foto', 'Format foto tidak didukung atau terjadi kesalahan.');
   } finally {
     target.value = '';
   }
@@ -569,6 +576,16 @@ const loadProfile = async () => {
       api.getMyServices()
     ]);
     profile.value = prof;
+    profileDomicile.value = {
+      address: prof.address || '',
+      province: prof.province || '',
+      city: prof.city || '',
+      district: prof.district || '',
+      subdistrict: prof.subdistrict || '',
+      village: prof.village || '',
+      latitude: prof.latitude,
+      longitude: prof.longitude,
+    };
     myServices.value = serv;
 
     if (isLegacyFarmerAvatar(profile.value.avatar_url)) {
@@ -600,7 +617,18 @@ const saveProfile = async () => {
     if (customAvatar.value) {
       profile.value.avatar_url = customAvatar.value;
     }
-    const updated = await api.updateProfile(profile.value);
+    const payload = {
+      ...profile.value,
+      address: profileDomicile.value.address,
+      province: profileDomicile.value.province,
+      city: profileDomicile.value.city,
+      district: profileDomicile.value.district,
+      subdistrict: profileDomicile.value.subdistrict,
+      village: profileDomicile.value.village || profile.value.village,
+      latitude: profileDomicile.value.latitude,
+      longitude: profileDomicile.value.longitude,
+    };
+    const updated = await api.updateProfile(payload);
     profile.value = updated;
     if (updated.username) {
       setCustomUsername(updated.username);
@@ -608,12 +636,15 @@ const saveProfile = async () => {
     if (updated.full_name) {
       setCustomName(updated.full_name);
     }
+    if (updated.village) {
+      setCustomLocation(updated.village);
+    }
     if (updated.avatar_url) {
       setCustomAvatar(updated.avatar_url);
     }
-    alert('Profil usahatani berhasil diperbarui!');
+    showSuccess('Profil Tersimpan', 'Profil usahatani berhasil diperbarui!');
   } catch (err: any) {
-    alert(err?.response?.data?.detail || err?.message || 'Gagal menyimpan profil');
+    showError('Gagal Menyimpan', err?.response?.data?.detail || err?.message || 'Gagal menyimpan profil');
     console.error(err);
   } finally {
     isSaving.value = false;

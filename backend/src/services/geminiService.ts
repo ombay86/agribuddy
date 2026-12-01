@@ -2,6 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import { config } from '../config/env.js';
 
 export interface DiagnosisResult {
+  is_rice_leaf?: boolean;
   disease_name: string;
   english_name: string;
   confidence: number;
@@ -79,6 +80,20 @@ export const DISEASE_KNOWLEDGE_BASE: Record<string, {
       "Pertahankan pola pengairan dan pemupukan terjadwal",
       "Pantau berkala setiap 3 hari sekali",
       "Jaga ketinggian genangan air 2-5 cm pada fase vegetatif aktif"
+    ]
+  },
+  non_rice: {
+    name: "Bukan Daun Padi / Citra Tidak Valid",
+    english: "Non-Rice Leaf / Invalid Subject",
+    severity: "Tidak Valid",
+    symptoms: [
+      "Objek pada foto tidak teridentifikasi sebagai helai daun atau tanaman padi",
+      "Foto menampilkan objek non-agronomi (manusia, hewan, mesin, perkakas, lanskap umum, atau benda lain)"
+    ],
+    actions: [
+      "Unggah foto daun tanaman padi dari jarak dekat (close-up) dan fokus jelas",
+      "Pastikan daun berada di area dengan pencahayaan memadai tanpa bayangan gelap",
+      "Hindari memotret objek selain tanaman padi untuk mendapatkan diagnosis yang akurat"
     ]
   }
 };
@@ -192,18 +207,24 @@ export class GeminiService {
       const candidates = await this.getCandidateModels(client);
       console.log(`Auto-detecting active Gemini model (candidates: ${candidates.slice(0, 3).join(', ')})...`);
 
-      const prompt = `Anda adalah pakar agronomi dan fitopatologi tanaman padi (Agri AI).
-Analisis gambar daun padi ini secara cermat. Tentukan apakah tanaman terserang penyakit atau sehat.
-Penyakit utama tanaman padi meliputi:
-1. Hawar Daun Bakteri (Kresek / Xanthomonas oryzae)
-2. Blas Daun (Pyricularia oryzae)
-3. Bercak Coklat (Helminthosporium oryzae)
-4. Daun Padi Sehat
+      const prompt = `Anda adalah pakar agronomi dan fitopatologi tanaman padi (Agri AI) pada sistem AgriBuddy.
+TUGAS UTAMA ANDA:
+1. Verifikasi Validitas Objek: Periksa apakah gambar yang diunggah benar-benar menampilkan helai daun atau tanaman padi.
+2. JIKA BUKAN DAUN/TANAMAN PADI (misalnya: foto manusia/wajah, hewan/kucing/anjing, mesin/traktor, perkakas, ruangan/bangunan, makanan, tanaman non-padi, atau benda umum lainnya):
+   Anda WAJIB mengidentifikasi citra tersebut sebagai TIDAK VALID / BUKAN DAUN PADI.
+3. JIKA BENAR DAUN PADI: Klasifikasikan kondisinya ke salah satu dari:
+   - Hawar Daun Bakteri (Kresek / Xanthomonas oryzae)
+   - Blas Daun (Pyricularia oryzae)
+   - Bercak Coklat (Helminthosporium oryzae)
+   - Daun Padi Sehat
 
-Kembalikan jawaban HANYA dalam format JSON valid (tanpa markdown backtick ataupun teks lain di luar JSON) dengan struktur persis berikut:
+Kembalikan jawaban HANYA dalam format JSON valid (tanpa blok markdown \`\`\`json, tanpa teks pengantar atau penutup) dengan struktur:
+
+Jika BENAR daun padi:
 {
-  "disease_name": "Nama penyakit dalam bahasa Indonesia (misal: Hawar Daun Bakteri (Kresek))",
-  "english_name": "Nama ilmiah / bahasa Inggris (misal: Bacterial Leaf Blight (Xanthomonas oryzae))",
+  "is_rice_leaf": true,
+  "disease_name": "Nama penyakit dalam bahasa Indonesia (misal: Hawar Daun Bakteri (Kresek) atau Daun Padi Sehat)",
+  "english_name": "Nama ilmiah / bahasa Inggris (misal: Bacterial Leaf Blight (Xanthomonas oryzae) atau Healthy Rice Leaf)",
   "confidence": 0.95,
   "severity": "Aman / Rendah / Sedang / Tinggi",
   "symptoms": [
@@ -211,6 +232,23 @@ Kembalikan jawaban HANYA dalam format JSON valid (tanpa markdown backtick ataupu
   ],
   "actions": [
     "Rekomendasi teknis penanganan agronomi nyata, pemupukan, fungisida/bakterisida yang disarankan..."
+  ]
+}
+
+Jika BUKAN daun padi / citra tidak valid:
+{
+  "is_rice_leaf": false,
+  "disease_name": "Bukan Daun Padi / Citra Tidak Valid",
+  "english_name": "Non-Rice Leaf / Invalid Subject",
+  "confidence": 0.05,
+  "severity": "Tidak Valid",
+  "symptoms": [
+    "Objek yang terdeteksi bukan merupakan helai daun atau tanaman padi.",
+    "Citra berada di luar lingkup analisis fitopatologi tanaman padi."
+  ],
+  "actions": [
+    "Silakan unggah kembali foto daun padi asli dari jarak dekat (close-up).",
+    "Pastikan pencahayaan cukup dan permukaan daun yang bergejala terlihat fokus dan jelas."
   ]
 }`;
 
@@ -243,13 +281,15 @@ Kembalikan jawaban HANYA dalam format JSON valid (tanpa markdown backtick ataupu
             const parsed = JSON.parse(jsonMatch[0]);
             this.cachedModel = selectedModel; // Kunci model yang sukses untuk request berikutnya
             console.log(`Gemini diagnosis succeeded with model: "${selectedModel}"`);
+            const isRiceLeaf = parsed.is_rice_leaf !== false && parsed.severity !== 'Tidak Valid';
             return {
-              disease_name: parsed.disease_name || "Penyakit Daun Padi",
-              english_name: parsed.english_name || "Rice Leaf Condition",
-              confidence: typeof parsed.confidence === 'number' ? Math.round(parsed.confidence * 100) / 100 : 0.94,
-              severity: parsed.severity || "Sedang",
-              symptoms: Array.isArray(parsed.symptoms) && parsed.symptoms.length > 0 ? parsed.symptoms : ["Gejala bercak pada helai daun terdeteksi."],
-              actions: Array.isArray(parsed.actions) && parsed.actions.length > 0 ? parsed.actions : ["Lakukan pemantauan berkala dan semprotkan fungisida/bakterisida anjuran."],
+              is_rice_leaf: isRiceLeaf,
+              disease_name: parsed.disease_name || (isRiceLeaf ? "Penyakit Daun Padi" : "Bukan Daun Padi / Citra Tidak Valid"),
+              english_name: parsed.english_name || (isRiceLeaf ? "Rice Leaf Condition" : "Non-Rice Leaf / Invalid Subject"),
+              confidence: typeof parsed.confidence === 'number' ? Math.round(parsed.confidence * 100) / 100 : (isRiceLeaf ? 0.94 : 0.05),
+              severity: parsed.severity || (isRiceLeaf ? "Sedang" : "Tidak Valid"),
+              symptoms: Array.isArray(parsed.symptoms) && parsed.symptoms.length > 0 ? parsed.symptoms : [isRiceLeaf ? "Gejala bercak pada helai daun terdeteksi." : "Objek yang terdeteksi bukan merupakan daun padi."],
+              actions: Array.isArray(parsed.actions) && parsed.actions.length > 0 ? parsed.actions : [isRiceLeaf ? "Lakukan pemantauan berkala dan semprotkan fungisida/bakterisida anjuran." : "Silakan unggah kembali foto daun padi asli dari jarak dekat."],
               detected_at: detectedAt,
               ai_provider: `Google Gemini (${selectedModel})`
             };
@@ -266,8 +306,12 @@ Kembalikan jawaban HANYA dalam format JSON valid (tanpa markdown backtick ataupu
 
   public getSampleDiagnosis(sampleKey: string): DiagnosisResult {
     const data = DISEASE_KNOWLEDGE_BASE[sampleKey] || DISEASE_KNOWLEDGE_BASE.bacterial_blight;
-    const randConfidence = Math.round((0.92 + Math.random() * 0.05) * 100) / 100;
+    const isRice = sampleKey !== "non_rice";
+    const randConfidence = isRice 
+      ? Math.round((0.92 + Math.random() * 0.05) * 100) / 100 
+      : 0.05;
     return {
+      is_rice_leaf: isRice,
       disease_name: data.name,
       english_name: data.english,
       confidence: randConfidence,
@@ -275,7 +319,7 @@ Kembalikan jawaban HANYA dalam format JSON valid (tanpa markdown backtick ataupu
       symptoms: data.symptoms,
       actions: data.actions,
       detected_at: formatCurrentTimestamp(),
-      ai_provider: "AgriBuddy Knowledge Engine (Sample)"
+      ai_provider: isRice ? "AgriBuddy Knowledge Engine (Sample)" : "AgriBuddy Image Validator (Sample)"
     };
   }
 
@@ -283,7 +327,15 @@ Kembalikan jawaban HANYA dalam format JSON valid (tanpa markdown backtick ataupu
     const fn = (filename || '').toLowerCase();
     let key = "bacterial_blight";
 
-    if (fn.includes("blast") || fn.includes("blas")) {
+    if (
+      fn.includes("bukan") || fn.includes("non") || fn.includes("invalid") || 
+      fn.includes("kucing") || fn.includes("cat") || fn.includes("mobil") || 
+      fn.includes("car") || fn.includes("traktor") || fn.includes("wajah") || 
+      fn.includes("person") || fn.includes("dog") || fn.includes("anjing") ||
+      fn.includes("motor") || fn.includes("face")
+    ) {
+      key = "non_rice";
+    } else if (fn.includes("blast") || fn.includes("blas")) {
       key = "leaf_blast";
     } else if (fn.includes("brown") || fn.includes("bercak") || fn.includes("spot")) {
       key = "brown_spot";
@@ -298,9 +350,13 @@ Kembalikan jawaban HANYA dalam format JSON valid (tanpa markdown backtick ataupu
     }
 
     const data = DISEASE_KNOWLEDGE_BASE[key];
-    const randConfidence = Math.round((0.90 + Math.random() * 0.06) * 100) / 100;
+    const isRice = key !== "non_rice";
+    const randConfidence = isRice 
+      ? Math.round((0.90 + Math.random() * 0.06) * 100) / 100 
+      : 0.05;
 
     return {
+      is_rice_leaf: isRice,
       disease_name: data.name,
       english_name: data.english,
       confidence: randConfidence,
@@ -308,7 +364,7 @@ Kembalikan jawaban HANYA dalam format JSON valid (tanpa markdown backtick ataupu
       symptoms: data.symptoms,
       actions: data.actions,
       detected_at: detectedAt,
-      ai_provider: "AgriBuddy Local Agronomy Engine (Offline Fallback)"
+      ai_provider: isRice ? "AgriBuddy Local Agronomy Engine (Offline Fallback)" : "AgriBuddy Image Validator (Offline Fallback)"
     };
   }
 
@@ -346,7 +402,12 @@ Peran Anda:
 1. Memberikan konsultasi budidaya tanaman padi dan palawija, pengendalian hama & penyakit, pemupukan berimbang, irigasi, serta analisa cuaca.
 2. Gaya bahasa ramah, praktis, edukatif, dan mudah dipahami oleh petani lokal ("Halo Pak/Bu Tani!").
 3. Berikan jawaban terstruktur dengan poin-poin jelas dan takaran yang tepat.
-${detectedDiagnosis ? `Info tambahan dari foto daun yang diunggah pengguna: Terdeteksi penyakit "${detectedDiagnosis.disease_name}" (${detectedDiagnosis.english_name}) dengan tingkat risiko ${detectedDiagnosis.severity}. Gejala: ${detectedDiagnosis.symptoms.join(', ')}. Langkah: ${detectedDiagnosis.actions.join(', ')}.` : ''}`;
+4. VALIDASI CITRA: Jika pengguna melampirkan foto yang JELAS BUKAN daun/tanaman padi (misalnya foto selfie/orang, hewan/kucing, kendaraan, perkakas/mesin, atau ruangan), berikan respons ramah bahwa Anda bertugas untuk konsultasi tanaman padi dan mintalah petani mengunggah foto daun padi yang bergejala.
+${detectedDiagnosis ? (
+  detectedDiagnosis.is_rice_leaf === false || detectedDiagnosis.severity === 'Tidak Valid'
+    ? `PERHATIAN CITRA: Foto yang diunggah pengguna BUKAN daun tanaman padi (${detectedDiagnosis.disease_name}). Mohon sampaikan secara sopan kepada pengguna bahwa sistem mendeteksi foto non-padi dan mintalah untuk mengunggah foto daun padi bergejala.`
+    : `Info tambahan dari foto daun yang diunggah pengguna: Terdeteksi penyakit "${detectedDiagnosis.disease_name}" (${detectedDiagnosis.english_name}) dengan tingkat risiko ${detectedDiagnosis.severity}. Gejala: ${detectedDiagnosis.symptoms.join(', ')}. Langkah: ${detectedDiagnosis.actions.join(', ')}.`
+) : ''}`;
 
       for (const selectedModel of candidates) {
         try {

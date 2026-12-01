@@ -187,12 +187,12 @@
                 <div class="flex items-start justify-between gap-2 border-b border-[#99c30c]/80 pb-2">
                   <div>
                     <span
-                      class="text-[9px] uppercase px-2 py-0.5 rounded-full inline-block"
-                      :class="msg.detected_diagnosis.severity === 'Aman' ? 'bg-[#99c30c]/30 text-[#324d1d]' : 'bg-rose-100 text-rose-800 border border-rose-200'"
+                      class="text-[9px] uppercase px-2 py-0.5 rounded-full inline-block font-bold"
+                      :class="msg.detected_diagnosis.severity === 'Aman' ? 'bg-[#99c30c]/30 text-[#324d1d]' : msg.detected_diagnosis.severity === 'Tidak Valid' ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-rose-100 text-rose-800 border border-rose-200'"
                     >
-                      Tingkat Risiko: {{ msg.detected_diagnosis.severity }}
+                      {{ msg.detected_diagnosis.severity === 'Tidak Valid' ? 'Status: Citra Tidak Valid' : `Tingkat Risiko: ${msg.detected_diagnosis.severity}` }}
                     </span>
-                    <h4 class="text-sm text-[#324d1d] mt-1 leading-snug">
+                    <h4 class="text-sm text-[#324d1d] mt-1 leading-snug font-bold">
                       {{ msg.detected_diagnosis.disease_name }}
                     </h4>
                     <p class="text-[10px] italic text-slate-500 font-semibold">
@@ -200,17 +200,20 @@
                     </p>
                   </div>
                   <div class="text-right shrink-0">
-                    <span class="text-base text-[#324d1d]">
+                    <span class="text-base text-[#324d1d] font-bold">
                       {{ Math.round(msg.detected_diagnosis.confidence * 100) }}%
                     </span>
-                    <span class="text-[8px] font-bold text-slate-400 block">Akurasi</span>
+                    <span class="text-[8px] font-bold text-slate-400 block">
+                      {{ msg.detected_diagnosis.severity === 'Tidak Valid' ? 'Validitas' : 'Akurasi' }}
+                    </span>
                   </div>
                 </div>
 
-                <!-- Gejala -->
+                <!-- Gejala / Catatan Validasi -->
                 <div class="space-y-1">
-                  <span class="text-[10px] text-slate-600 uppercase flex items-center gap-1">
-                    <AlertTriangle :size="12" class="text-[#fe8b02]" /> Gejala Visual:
+                  <span class="text-[10px] text-slate-600 uppercase flex items-center gap-1 font-bold">
+                    <AlertTriangle :size="12" :class="msg.detected_diagnosis.severity === 'Tidak Valid' ? 'text-amber-600' : 'text-[#fe8b02]'" /> 
+                    {{ msg.detected_diagnosis.severity === 'Tidak Valid' ? 'Catatan Validasi Citra:' : 'Gejala Visual:' }}
                   </span>
                   <ul class="text-[11px] text-slate-600 space-y-0.5 pl-3 list-disc">
                     <li v-for="(sym, sIdx) in msg.detected_diagnosis.symptoms" :key="sIdx">
@@ -219,10 +222,11 @@
                   </ul>
                 </div>
 
-                <!-- Rekomendasi Solusi -->
+                <!-- Rekomendasi Solusi / Petunjuk -->
                 <div class="space-y-1 pt-1 border-t border-[#99c30c]/60">
-                  <span class="text-[10px] text-[#324d1d] uppercase flex items-center gap-1">
-                    <CheckCircle2 :size="12" class="text-[#324d1d]" /> Langkah Pengendalian:
+                  <span class="text-[10px] text-[#324d1d] uppercase flex items-center gap-1 font-bold">
+                    <CheckCircle2 :size="12" class="text-[#324d1d]" /> 
+                    {{ msg.detected_diagnosis.severity === 'Tidak Valid' ? 'Petunjuk Tindakan:' : 'Langkah Pengendalian:' }}
                   </span>
                   <ul class="text-[11px] text-slate-700 space-y-1 pl-1">
                     <li
@@ -353,6 +357,7 @@
 import { ref, onMounted, nextTick, computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useUserState } from '@/services/userState';
+import { showSuccess, showConfirm } from '@/utils/swal';
 import farmer from '@/assets/icons/petani.svg';
 import { 
   api, 
@@ -417,9 +422,12 @@ const handleSaveKey = async () => {
     console.warn('Gagal sinkronisasi API Key ke profil server:', err);
   }
 
-  alert(trimmed 
-    ? `API Key Gemini berhasil disimpan dan disinkronkan ke akun ${currentPersona.value.name}! Kunci ini akan otomatis aktif meskipun Anda login dari perangkat lain.` 
-    : 'Menggunakan default API Key server.');
+  showSuccess(
+    trimmed ? 'API Key Tersimpan' : 'API Key Direset',
+    trimmed
+      ? `API Key Gemini berhasil disimpan dan disinkronkan ke akun ${currentPersona.value.name}.`
+      : 'Sistem menggunakan default API Key server.'
+  );
 };
 
 const handleClearKey = async () => {
@@ -440,7 +448,10 @@ const handleClearKey = async () => {
     console.warn('Gagal menghapus API Key dari profil server:', err);
   }
 
-  alert(`API Key pribadi akun ${currentPersona.value.name} telah dihapus. Sistem akan menggunakan default server.`);
+  showSuccess(
+    'API Key Dihapus',
+    `API Key pribadi akun ${currentPersona.value.name} telah dihapus. Sistem akan menggunakan default server.`
+  );
 };
 
 const route = useRoute();
@@ -543,7 +554,14 @@ const startNewChat = () => {
 };
 
 const deleteSession = async (sessionId: string) => {
-  if (!confirm('Hapus sesi obrolan ini dari riwayat?')) return;
+  const confirmed = await showConfirm({
+    title: 'Hapus Sesi Obrolan?',
+    text: 'Riwayat konsultasi ini akan dihapus permanen.',
+    confirmButtonText: 'Hapus',
+    cancelButtonText: 'Batal',
+    isDanger: true,
+  });
+  if (!confirmed) return;
   try {
     await api.deleteChatSession(sessionId);
     chatSessions.value = chatSessions.value.filter(s => s.id !== sessionId);

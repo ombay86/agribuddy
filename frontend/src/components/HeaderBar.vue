@@ -218,7 +218,8 @@
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useUserState } from '@/services/userState';
-import { api, InAppNotification } from '@/services/api';
+import { api } from '@/services/api';
+import { showSuccess, showError } from '@/utils/swal';
 import { ChevronDown, User, LogOut, Bell, Check, Loader2 } from 'lucide-vue-next';
 
 const router = useRouter();
@@ -231,16 +232,16 @@ const handleRespondInvite = async (notifId: string, action: 'ACCEPT' | 'REJECT')
   try {
     isResponding.value = notifId;
     const res = await api.respondCollabNotification(notifId, action);
-    alert(res.message);
+    showSuccess('Respon Terkirim', res.message || 'Status undangan diperbarui.');
     await fetchNotifications();
     window.dispatchEvent(new CustomEvent('agribuddy:refresh-farmlands'));
   } catch (err: any) {
-    alert(err.message || 'Gagal memproses respon kolaborasi');
+    showError('Gagal Memproses', err.message || 'Gagal memproses respon kolaborasi');
   } finally {
     isResponding.value = null;
   }
 };
-const notifications = ref<InAppNotification[]>([]);
+const notifications = ref<any[]>([]);
 
 const cleanNotificationTitle = (title: string = '') => {
   return (title || '')
@@ -294,7 +295,7 @@ const toggleNotificationMenu = () => {
   }
 };
 
-const handleNotificationClick = async (notif: InAppNotification) => {
+const handleNotificationClick = async (notif: any) => {
   if (!notif.is_read) {
     try {
       await api.markNotificationRead(notif.id);

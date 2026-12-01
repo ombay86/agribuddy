@@ -201,6 +201,52 @@ function enrichPhases(phases: any[], landHa: number = 0.8) {
   });
 }
 
+function createActivityLog(
+  type: 'CREATED' | 'ACTIVATED' | 'PHASE_UPDATED' | 'EXPENSE_ADDED' | 'EXPENSE_DELETED' | 'UPDATED' | 'COMPLETED',
+  title: string,
+  detail: string,
+  actor: string = 'Petani'
+) {
+  return {
+    id: `log_${crypto.randomBytes(3).toString('hex')}`,
+    type,
+    title,
+    detail,
+    actor,
+    timestamp: formatTimeIndo(),
+    iso_time: new Date().toISOString()
+  };
+}
+
+function buildFallbackActivityLogs(farm: any): any[] {
+  if (Array.isArray(farm.activity_logs) && farm.activity_logs.length > 0) {
+    return farm.activity_logs;
+  }
+  const logs: any[] = [];
+  const expenses = Array.isArray(farm.capital_expenses) ? farm.capital_expenses : [];
+  for (const exp of expenses) {
+    logs.push({
+      id: `log_exp_${exp.id}`,
+      type: 'EXPENSE_ADDED',
+      title: `Pengeluaran Dicatat: ${exp.item_name}`,
+      detail: `Nominal Rp ${(Number(exp.amount) || 0).toLocaleString('id-ID')} (${exp.category || 'UMUM'})`,
+      actor: farm.owner_name || 'Petani',
+      timestamp: exp.date || formatTimeIndo(),
+      iso_time: farm.updated_at || farm.created_at || new Date().toISOString()
+    });
+  }
+  logs.push({
+    id: `log_init_${farm.id}`,
+    type: 'CREATED',
+    title: farm.status === 'DRAFT' ? 'Draft Rencana RAB Disimpan' : 'Petak Lahan Mulai Dikelola',
+    detail: `${farm.name} (${farm.land_size_ha} Ha • ${farm.commodity})`,
+    actor: farm.owner_name || 'Petani',
+    timestamp: farm.planting_date ? `${farm.planting_date}` : formatTimeIndo(),
+    iso_time: farm.created_at || new Date().toISOString()
+  });
+  return logs;
+}
+
 // GET /farmlands
 router.get('/', (req: Request, res: Response) => {
   const userId = (req.query.user_id as string) || (req.headers['x-user-id'] as string);
@@ -223,7 +269,8 @@ router.get('/', (req: Request, res: Response) => {
         collaborators: sanitizedCollabs,
         owner_name: f.owner_name || getOwnerName(f.user_id),
         timeline_phases: enrichPhases(f.timeline_phases, f.land_size_ha || 0.8),
-        total_budget: f.total_budget || Math.round((f.land_size_ha || 0.8) * 6400000)
+        total_budget: f.total_budget || Math.round((f.land_size_ha || 0.8) * 6400000),
+        activity_logs: buildFallbackActivityLogs(f)
       };
     });
     return res.json(enriched);
@@ -251,7 +298,8 @@ router.get('/:farmId', (req: Request, res: Response) => {
     collaborators: sanitizedCollabs,
     owner_name: farm.owner_name || getOwnerName(farm.user_id),
     timeline_phases: enrichPhases(farm.timeline_phases, farm.land_size_ha || 0.8),
-    total_budget: farm.total_budget || Math.round((farm.land_size_ha || 0.8) * 6400000)
+    total_budget: farm.total_budget || Math.round((farm.land_size_ha || 0.8) * 6400000),
+    activity_logs: buildFallbackActivityLogs(farm)
   };
   res.json(enriched);
 });
@@ -277,12 +325,20 @@ router.post('/', (req: Request, res: Response) => {
     });
   }
 
+  const statusVal = payload.status || "ACTIVE";
+  const initialLog = createActivityLog(
+    'CREATED',
+    statusVal === 'DRAFT' ? 'Draft Rencana RAB Disimpan' : 'Petak Lahan Mulai Digarap',
+    `${payload.name} (${landHa} Ha • ${payload.commodity || 'Padi Sawah Inpari 32'}) — Plafon RAB Rp ${Math.round(payload.total_budget || landHa * 6400000).toLocaleString('id-ID')}`,
+    ownerName
+  );
+
   const newFarm = {
     id: `farm_${crypto.randomBytes(3).toString('hex')}`,
     user_id: userId,
     owner_name: ownerName,
     name: payload.name,
-    status: payload.status || "ACTIVE",
+    status: statusVal,
     land_size_ha: landHa,
     ownership_type: payload.ownership_type || "MILIK_SENDIRI",
     rental_cost: payload.rental_cost !== undefined ? Number(payload.rental_cost) : 0,
@@ -295,9 +351,12 @@ router.post('/', (req: Request, res: Response) => {
     collaborators,
     capital_expenses: [],
     timeline_phases: payload.timeline_phases || getDefaultPhases(landHa),
+    budget_items: payload.budget_items || [],
+    financial_summary: payload.financial_summary || null,
     total_budget: payload.total_budget || Math.round(landHa * 6400000),
     planting_date: payload.planting_date || new Date().toISOString().split('T')[0],
     target_harvest_date: payload.target_harvest_date || "",
+    activity_logs: [initialLog],
     created_at: new Date().toISOString()
   };
 
@@ -331,11 +390,37 @@ router.put('/:farmId', (req: Request, res: Response) => {
   if (payload.location !== undefined) updates.location = payload.location;
   if (payload.latitude !== undefined) updates.latitude = Number(payload.latitude);
   if (payload.longitude !== undefined) updates.longitude = Number(payload.longitude);
+  if (payload.ownership_type !== undefined) updates.ownership_type = payload.ownership_type;
+  if (payload.rental_cost !== undefined) updates.rental_cost = Number(payload.rental_cost);
   if (payload.collaborators !== undefined) updates.collaborators = payload.collaborators;
   if (payload.timeline_phases !== undefined) updates.timeline_phases = payload.timeline_phases;
+  if (payload.budget_items !== undefined) updates.budget_items = payload.budget_items;
+  if (payload.financial_summary !== undefined) updates.financial_summary = payload.financial_summary;
   if (payload.total_budget !== undefined) updates.total_budget = payload.total_budget;
   if (payload.planting_date !== undefined) updates.planting_date = payload.planting_date;
   if (payload.target_harvest_date !== undefined) updates.target_harvest_date = payload.target_harvest_date;
+
+  const existingLogs = buildFallbackActivityLogs(farm);
+  if (payload.status === 'ACTIVE' && farm.status === 'DRAFT') {
+    existingLogs.unshift(
+      createActivityLog(
+        'ACTIVATED',
+        'Draft Diaktifkan Menjadi Lahan Garap',
+        `Petak "${farm.name}" mulai dieksekusi pada modul Kontrol Tanam & Modal.`,
+        farm.owner_name || 'Petani'
+      )
+    );
+  } else if (payload.name !== undefined || payload.land_size_ha !== undefined || payload.commodity !== undefined) {
+    existingLogs.unshift(
+      createActivityLog(
+        'UPDATED',
+        'Parameter Lahan Diperbarui',
+        `Data petak "${payload.name || farm.name}" (${payload.land_size_ha || farm.land_size_ha} Ha) diperbarui.`,
+        farm.owner_name || 'Petani'
+      )
+    );
+  }
+  updates.activity_logs = existingLogs;
 
   const updated = db.update("farmlands", farmId, updates);
   res.json(updated);
@@ -377,8 +462,19 @@ router.post('/:farmId/set-active-phase', (req: Request, res: Response) => {
     }
   });
 
+  const existingLogs = buildFallbackActivityLogs(farm);
+  existingLogs.unshift(
+    createActivityLog(
+      'PHASE_UPDATED',
+      `Penyesuaian Fase Langsung ke Fase ${targetStep}`,
+      `Siklus budidaya disesuaikan mulai dari Fase ${targetStep}${planting_date ? ` (Tanggal tanam: ${planting_date})` : ''}.`,
+      farm.owner_name || 'Petani'
+    )
+  );
+
   const updates: Record<string, any> = {
-    timeline_phases: updatedPhases
+    timeline_phases: updatedPhases,
+    activity_logs: existingLogs
   };
   if (planting_date) {
     updates.planting_date = planting_date;
@@ -391,6 +487,105 @@ router.post('/:farmId/set-active-phase', (req: Request, res: Response) => {
       ...updated,
       timeline_phases: updatedPhases
     }
+  });
+});
+
+// POST /farmlands/:farmId/complete
+// Menyelesaikan siklus musim tanam, mencatat hasil panen riil & laba aktual, serta mengarsipkan ke Histori
+router.post('/:farmId/complete', (req: Request, res: Response) => {
+  const { farmId } = req.params;
+  const payload = req.body;
+  const farms = db.getCollection("farmlands");
+  const farm = farms.find((f: any) => f.id === farmId);
+
+  if (!farm) {
+    return res.status(404).json({ detail: "Lahan tidak ditemukan" });
+  }
+
+  const actualYieldKg = Math.max(0, Number(payload.actual_yield_kg) || 0);
+  const actualSellingPrice = Math.max(0, Number(payload.actual_selling_price_per_kg) || 6800);
+  const harvestDate = payload.harvest_date || new Date().toISOString().split('T')[0];
+  const harvestNotes = payload.notes || '';
+  const syncToLumbung = payload.sync_to_lumbung !== false;
+
+  const expenses = Array.isArray(farm.capital_expenses) ? farm.capital_expenses : [];
+  const recordedExpensesTotal = expenses.reduce((acc: number, curr: any) => acc + (Number(curr.amount) || 0), 0);
+  const actualTotalCost = payload.actual_total_cost !== undefined && Number(payload.actual_total_cost) > 0
+    ? Number(payload.actual_total_cost)
+    : (recordedExpensesTotal > 0 ? recordedExpensesTotal : (farm.total_budget || Math.round((farm.land_size_ha || 0.8) * 6400000)));
+
+  const plannedBudget = farm.total_budget || Math.round((farm.land_size_ha || 0.8) * 6400000);
+  const actualRevenue = Math.round(actualYieldKg * actualSellingPrice);
+  const actualNetProfit = actualRevenue - actualTotalCost;
+  const actualRoi = actualTotalCost > 0 ? Math.round((actualNetProfit / actualTotalCost) * 1000) / 10 : 0;
+  const hppPerKg = actualYieldKg > 0 ? Math.round(actualTotalCost / actualYieldKg) : 0;
+  const budgetVariance = plannedBudget - actualTotalCost; // positif = hemat, negatif = over-budget
+
+  const currentPhases = enrichPhases(farm.timeline_phases || [], farm.land_size_ha || 0.8);
+  const completedPhases = currentPhases.map((p: any) => ({ ...p, status: 'SELESAI' }));
+
+  const harvestSummary = {
+    actual_yield_kg: actualYieldKg,
+    actual_selling_price_per_kg: actualSellingPrice,
+    actual_revenue: actualRevenue,
+    planned_budget: plannedBudget,
+    actual_total_cost: actualTotalCost,
+    budget_variance: budgetVariance,
+    hpp_per_kg: hppPerKg,
+    actual_net_profit: actualNetProfit,
+    actual_roi_percentage: actualRoi,
+    harvest_date: harvestDate,
+    completed_at: new Date().toISOString(),
+    notes: harvestNotes
+  };
+
+  const existingLogs = buildFallbackActivityLogs(farm);
+  existingLogs.unshift(
+    createActivityLog(
+      'COMPLETED',
+      'Siklus Panen Selesai & Diarsipkan ke Histori',
+      `Panen riil ${actualYieldKg.toLocaleString('id-ID')} kg @ Rp ${actualSellingPrice.toLocaleString('id-ID')}/kg • Omzet Rp ${actualRevenue.toLocaleString('id-ID')} • Laba Bersih Rp ${actualNetProfit.toLocaleString('id-ID')} (ROI ${actualRoi}%).`,
+      farm.owner_name || 'Petani'
+    )
+  );
+
+  const updated = db.update("farmlands", farmId, {
+    status: "COMPLETED",
+    timeline_phases: completedPhases,
+    harvest_summary: harvestSummary,
+    completed_at: new Date().toISOString(),
+    activity_logs: existingLogs
+  });
+
+  // Sinkronkan ke Lumbung Panen (Buku Tani) bila diminta
+  if (syncToLumbung && actualYieldKg > 0) {
+    db.insert("harvests", {
+      user_id: farm.user_id || 'usr_petani',
+      farmland_id: farm.id,
+      commodity: `Gabah Kering Panen (GKP) — ${farm.commodity}`,
+      total_weight_kg: actualYieldKg,
+      harvest_date: harvestDate,
+      status: "TERSIMPAN",
+      notes: harvestNotes || `Hasil panen ${farm.name} (${farm.land_size_ha} Ha)`
+    });
+  }
+
+  // Buat notifikasi bahwa laporan panen siap diunduh di Histori
+  db.insert("notifications", {
+    user_id: farm.user_id || 'usr_petani',
+    type: 'HARVEST_COMPLETED',
+    title: `Panen Selesai: ${farm.name}`,
+    message: `Hasil panen ${actualYieldKg.toLocaleString('id-ID')} kg (ROI ${actualRoi}%) telah diarsipkan. Klik untuk melihat histori & unduh laporan PDF.`,
+    farm_id: farm.id,
+    farm_name: farm.name,
+    target_url: '/rencana?tab=histori',
+    status: 'INFO',
+    is_read: false
+  });
+
+  res.json({
+    message: `Musim tanam "${farm.name}" berhasil diselesaikan dan masuk ke Histori Usahatani!`,
+    farmland: updated
   });
 });
 
@@ -527,7 +722,16 @@ router.post('/:farmId/expenses', (req: Request, res: Response) => {
 
   const expenses = farm.capital_expenses || [];
   expenses.unshift(expenseItem);
-  db.update("farmlands", farmId, { capital_expenses: expenses });
+  const existingLogs = buildFallbackActivityLogs(farm);
+  existingLogs.unshift(
+    createActivityLog(
+      'EXPENSE_ADDED',
+      `Pengeluaran Modal: ${payload.item_name}`,
+      `Rp ${Number(payload.amount).toLocaleString('id-ID')} • Kategori ${payload.category} (${payload.source || 'MARKETPLACE'})`,
+      farm.owner_name || 'Petani'
+    )
+  );
+  db.update("farmlands", farmId, { capital_expenses: expenses, activity_logs: existingLogs });
 
   const totalExpenses = expenses.reduce((acc: number, curr: any) => acc + (Number(curr.amount) || 0), 0);
 
@@ -557,7 +761,9 @@ router.put('/:farmId/phases/:stepNo', (req: Request, res: Response) => {
 
   const stepNumber = Number(stepNo);
   const targetPhase = phases.find((p: any) => p.step_no === stepNumber);
+  let phaseLabel = `Fase ${stepNumber}`;
   if (targetPhase) {
+    phaseLabel = targetPhase.name || phaseLabel;
     if (status !== undefined) targetPhase.status = status;
     if (actual_cost !== undefined) targetPhase.actual_cost = Number(actual_cost);
   } else {
@@ -572,7 +778,18 @@ router.put('/:farmId/phases/:stepNo', (req: Request, res: Response) => {
     });
   }
 
-  const updated = db.update("farmlands", farmId, { timeline_phases: phases });
+  const existingLogs = buildFallbackActivityLogs(farm);
+  const statusText = status === 'SELESAI' ? 'Selesai' : status === 'SEDANG_BERJALAN' ? 'Sedang Berjalan' : 'Belum Mulai';
+  existingLogs.unshift(
+    createActivityLog(
+      'PHASE_UPDATED',
+      `Status ${phaseLabel}: ${statusText}`,
+      `Tahapan budidaya diperbarui menjadi "${statusText}" pada ${farm.name}.`,
+      farm.owner_name || 'Petani'
+    )
+  );
+
+  const updated = db.update("farmlands", farmId, { timeline_phases: phases, activity_logs: existingLogs });
   res.json(updated);
 });
 
@@ -598,8 +815,20 @@ router.delete('/:farmId/expenses/:expenseId', (req: Request, res: Response) => {
     return res.status(404).json({ detail: "Lahan tidak ditemukan" });
   }
 
+  const targetExp = (farm.capital_expenses || []).find((e: any) => e.id === expenseId);
   const expenses = (farm.capital_expenses || []).filter((e: any) => e.id !== expenseId);
-  const updated = db.update("farmlands", farmId, { capital_expenses: expenses });
+  const existingLogs = buildFallbackActivityLogs(farm);
+  if (targetExp) {
+    existingLogs.unshift(
+      createActivityLog(
+        'EXPENSE_DELETED',
+        `Pengeluaran Dihapus: ${targetExp.item_name}`,
+        `Nominal Rp ${(Number(targetExp.amount) || 0).toLocaleString('id-ID')} dihapus dari buku kas.`,
+        farm.owner_name || 'Petani'
+      )
+    );
+  }
+  const updated = db.update("farmlands", farmId, { capital_expenses: expenses, activity_logs: existingLogs });
   res.json({ message: "Pengeluaran berhasil dihapus", farm: updated });
 });
 

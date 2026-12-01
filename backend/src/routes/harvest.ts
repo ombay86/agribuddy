@@ -66,6 +66,25 @@ router.post('/', (req: Request, res: Response) => {
   res.json(inserted);
 });
 
+// PUT /:id
+router.put('/:id', (req: Request, res: Response) => {
+  const { id } = req.params;
+  const payload = req.body || {};
+  const updates: Record<string, any> = {};
+  if (payload.commodity !== undefined) updates.commodity = payload.commodity;
+  if (payload.total_weight_kg !== undefined) updates.total_weight_kg = Number(payload.total_weight_kg);
+  if (payload.harvest_date !== undefined) updates.harvest_date = payload.harvest_date;
+  if (payload.status !== undefined) updates.status = payload.status;
+  if (payload.selling_price_per_kg !== undefined) updates.selling_price_per_kg = Number(payload.selling_price_per_kg);
+  if (payload.notes !== undefined) updates.notes = payload.notes;
+
+  const updated = db.update("harvests", id, updates);
+  if (!updated) {
+    return res.status(404).json({ detail: "Catatan panen tidak ditemukan" });
+  }
+  res.json(updated);
+});
+
 // DELETE /:id
 router.delete('/:id', (req: Request, res: Response) => {
   const { id } = req.params;

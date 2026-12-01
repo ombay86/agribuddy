@@ -102,11 +102,10 @@
         <div
           class="pt-3 border-t border-white/15 text-[11px] text-white/50 flex items-center justify-between relative z-10"
         >
-          <span>STSI4440 Capstone Project</span
-          ><span
-            class="font-mono text-[10px] bg-white/10 px-2 py-0.5 rounded-full"
-            >Kelompok B</span
-          >
+          <span>STSI4440 Capstone Project</span>
+          <span class="font-mono text-[10px] bg-white/10 px-2 py-0.5 rounded-full">
+            Kelompok B
+          </span>
         </div>
       </div>
 
@@ -509,33 +508,35 @@
           </div>
 
           <!-- OPSI 2: FORM MASUK MANUAL (NO HP / USERNAME & PIN) -->
-          <div v-else-if="authTab === 'manual'" class="space-y-4 pt-3">
+          <div v-else-if="authTab === 'manual'" class="space-y-4 pt-3 text-center">
             <div>
-              <FormLabel>Nomor Handphone / Username Akun</FormLabel>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5 text-center">
+                Nomor Handphone / Username Akun
+              </label>
               <input
                 v-model="loginIdentifier"
                 type="text"
-                placeholder="Contoh: 08123456789 atau @nama_anda"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm font-semibold focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                placeholder="Contoh: 08123456789, @nama_anda, atau admin"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm font-semibold text-center focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
                 @keyup.enter="handleLogin"
               />
             </div>
 
             <div>
-              <div class="flex items-center justify-between mb-1">
-                <label class="text-xs font-bold text-slate-700"
-                  >Kode PIN Keamanan</label
-                >
-                <span class="text-[10px] text-slate-800">Default: 1234</span>
-              </div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5 text-center">
+                Kode PIN / Passcode Keamanan
+              </label>
               <input
                 v-model="pin"
                 type="password"
-                maxlength="8"
+                maxlength="32"
                 placeholder="••••"
                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold tracking-widest text-center focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
                 @keyup.enter="handleLogin"
               />
+              <p class="text-[10px] text-slate-500 mt-1 text-center">
+                Default PIN pengguna: <strong>1234</strong> • Login admin: username <strong>admin</strong> + passcode
+              </p>
             </div>
 
             <button
@@ -653,29 +654,23 @@
               </select>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <!-- Desa / Lokasi -->
-              <div>
-                <FormLabel>Desa / Domisili</FormLabel>
-                <input
-                  v-model="regVillage"
-                  type="text"
-                  placeholder="Desa Sukamaju, Jawa Timur"
-                  class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              <!-- Komoditas Utama -->
-              <div>
-                <FormLabel>Komoditas Utama</FormLabel>
-                <input
-                  v-model="regCommodity"
-                  type="text"
-                  placeholder="Padi Inpari 32 / Jagung"
-                  class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold focus:outline-none focus:border-emerald-500"
-                />
-              </div>
+            <!-- Komoditas Utama -->
+            <div>
+              <FormLabel>Komoditas Utama</FormLabel>
+              <input
+                v-model="regCommodity"
+                type="text"
+                placeholder="Padi Inpari 32 / Jagung"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold focus:outline-none focus:border-emerald-500"
+              />
             </div>
+
+            <!-- Domisili Terstruktur Otomatis (Provinsi, Kota, Kecamatan, Kelurahan & Alamat) -->
+            <DomicilePicker
+              v-model="regDomicile"
+              label="Domisili & Alamat Lengkap"
+              :auto-detect="true"
+            />
 
             <button
               @click="handleRegister"
@@ -704,8 +699,10 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useRouter } from "vue-router";
-import { useUserState, UserRole } from "@/services/userState";
+import { useUserState, UserRole, PERSONAS } from "@/services/userState";
 import { api } from "@/services/api";
+import { showSuccess } from "@/utils/swal";
+import DomicilePicker, { type DomicileValue } from "@/components/ui/DomicilePicker.vue";
 import { ChevronRight, Loader2 } from "lucide-vue-next";
 
 import farmer from "@/assets/icons/petani.svg";
@@ -733,9 +730,38 @@ const regUsername = ref("");
 const regPhone = ref("");
 const regPin = ref("1234");
 const regRole = ref("PETANI_MANDIRI");
-const regVillage = ref("Desa Sukamaju, Jawa Timur");
+const regDomicile = ref<DomicileValue>({
+  address: "",
+  province: "",
+  city: "",
+  district: "",
+  subdistrict: "",
+  village: "",
+});
 const regCommodity = ref("Padi Inpari 32");
 const regLandSize = ref(1.0);
+
+const clearLocalDemoState = (userId: string) => {
+  try {
+    const keysToRemove: string[] = [
+      `agribuddy_read_notifs_${userId}`,
+      `agribuddy_active_farm_${userId}`,
+      `agribuddy_active_farm_id`,
+      `agribuddy_avatar_${userId}`,
+      `agribuddy_username_${userId}`,
+      `agribuddy_name_${userId}`,
+    ];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("agribuddy_phase_tasks_")) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // ignore
+  }
+};
 
 const handleLogin = async () => {
   errorMessage.value = null;
@@ -755,9 +781,17 @@ const handleLogin = async () => {
     const res = await api.login(payload);
     const user = res.user || res;
 
+    if (res?.is_demo_reset && user?.id) {
+      clearLocalDemoState(user.id);
+    }
+
     // Login dan simpan sesi pengguna
     loginWithCustomUser(user);
-    router.replace("/");
+    if (user?.role === "ADMIN" || user?.account_type === "ADMIN") {
+      router.replace("/admin-space");
+    } else {
+      router.replace("/");
+    }
   } catch (err: any) {
     errorMessage.value =
       err.message || "Gagal masuk. Periksa kembali data login Anda.";
@@ -785,15 +819,23 @@ const handleRegister = async () => {
       phone_number: regPhone.value.trim(),
       pin: regPin.value || "1234",
       role: regRole.value,
-      village: regVillage.value.trim(),
+      address: regDomicile.value.address.trim(),
+      province: regDomicile.value.province.trim(),
+      city: regDomicile.value.city.trim(),
+      district: regDomicile.value.district.trim(),
+      subdistrict: regDomicile.value.subdistrict.trim(),
+      village: regDomicile.value.village.trim(),
+      latitude: regDomicile.value.latitude,
+      longitude: regDomicile.value.longitude,
       commodity: regCommodity.value.trim(),
       land_size_ha: Number(regLandSize.value) || 1.0,
     });
 
     // Otomatis login dengan akun yang baru didaftarkan
     loginWithCustomUser(res.user);
-    alert(
-      `Selamat datang di AgriBuddy, ${res.user.full_name}! Akun Anda telah berhasil dibuat.`,
+    await showSuccess(
+      `Selamat datang, ${res.user.full_name}!`,
+      "Akun AgriBuddy Anda berhasil dibuat."
     );
     router.replace("/");
   } catch (err: any) {
@@ -804,8 +846,20 @@ const handleRegister = async () => {
   }
 };
 
-const quickLogin = (role: UserRole) => {
+const quickLogin = async (role: UserRole) => {
   errorMessage.value = null;
+  const targetPersona = PERSONAS[role];
+  if (targetPersona?.id && role !== "ADMIN") {
+    try {
+      isLoading.value = true;
+      await api.resetDemoAccount(targetPersona.id);
+      clearLocalDemoState(targetPersona.id);
+    } catch {
+      // tetap lanjutkan login meski reset gagal
+    } finally {
+      isLoading.value = false;
+    }
+  }
   loginWithPersona(role);
   router.replace("/");
 };

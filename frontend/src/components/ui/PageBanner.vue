@@ -19,8 +19,8 @@
 <script setup lang="ts">
 /** Banner header gelap di bagian atas halaman (BukuTani, Katalog). */
 defineProps<{
-  icon: string;
-  badge: string;
+  icon?: string;
+  badge?: string;
   title: string;
   description: string;
 }>();

@@ -131,22 +131,20 @@ export class FarmPlannerService {
 
     const budgetItems: BudgetItem[] = [];
 
-    // Biaya Sewa Tanah / Lahan Pertanian (jika status sewa)
-    if (params.ownership_type === 'SEWA' || (params.rental_cost && Number(params.rental_cost) > 0)) {
-      const rentalCostPerHa = Number(params.rental_cost) > 0 ? Number(params.rental_cost) : 3500000.0;
-      budgetItems.push({
-        id: "bgt_sewa",
-        phase: "Persiapan & Sewa Lahan",
-        name: "Sewa Tanah Lahan Pertanian (1 Musim)",
-        category: "SEWA_LAHAN",
-        recommended_provider: "Pemilik Lahan / Kas Desa",
-        quantity: Math.round(ha * 100) / 100,
-        unit: "Hektar",
-        unit_price: Math.round(rentalCostPerHa),
-        total_price: Math.round(rentalCostPerHa * ha),
-        notes: "Biaya sewa hak kelola petak sawah untuk satu musim tanam (100-115 HST)"
-      });
-    }
+    // Biaya Sewa / Nilai Ekonomi Lahan Pertanian (selalu dihitung baik milik sendiri maupun sewa)
+    const rentalCostPerHa = Number(params.rental_cost) > 0 ? Number(params.rental_cost) : 3500000.0;
+    budgetItems.push({
+      id: "bgt_sewa",
+      phase: "Persiapan & Sewa Lahan",
+      name: "Nilai Sewa Lahan Pertanian (1 Musim)",
+      category: "SEWA_LAHAN",
+      recommended_provider: "Pemilik Lahan / Kas Desa",
+      quantity: Math.round(ha * 100) / 100,
+      unit: "Hektar",
+      unit_price: Math.round(rentalCostPerHa),
+      total_price: Math.round(rentalCostPerHa * ha),
+      notes: "Estimasi biaya sewa / nilai ekonomi lahan untuk satu musim tanam (100-115 HST), diperhitungkan baik untuk lahan milik sendiri maupun sewa"
+    });
 
     budgetItems.push(
       {

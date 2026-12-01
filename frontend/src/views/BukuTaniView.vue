@@ -6,29 +6,50 @@
       title="Buku Tani — Gudang & Lumbung"
       description="Pencatatan persediaan saprotan mandiri (pupuk, bibit, obat) dan manajemen stok hasil panen gabah di lumbung simpan serta pantauan tren harga pasar komoditas."
     >
-      <!-- Tab Switcher -->
-      <div class="mt-6 flex flex-wrap items-center gap-2 border-b border-[#99c30c]/20 pb-1">
-        <button
-          @click="activeTab = 'stok'"
-          class="px-5 py-2.5 rounded-2xl  text-xs transition-all cursor-pointer flex items-center gap-2"
-          :class="activeTab === 'stok'
-            ? 'bg-[#99c30c] text-[#324d1d] shadow-lg shadow-[#324d1d]/40'
-            : 'bg-[#99c30c]/20 text-white hover:bg-[#99c30c]/20'"
-        >
-          <Package :size="16" />
-          <span class="font-bold">Gudang Saprotan ({{ inventory.length }})</span>
-        </button>
+      <!-- Tab Switcher & Unduh Laporan -->
+      <div class="mt-6 flex flex-wrap items-center justify-between gap-2 border-b border-[#99c30c]/20 pb-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            @click="activeTab = 'stok'"
+            class="px-5 py-2.5 rounded-2xl text-xs transition-all cursor-pointer flex items-center gap-2"
+            :class="activeTab === 'stok'
+              ? 'bg-[#99c30c] text-[#324d1d] shadow-lg shadow-[#324d1d]/40'
+              : 'bg-[#99c30c]/20 text-white hover:bg-[#99c30c]/30'"
+          >
+            <Package :size="16" />
+            <span class="font-bold">Gudang Saprotan ({{ inventory.length }})</span>
+          </button>
 
-        <button
-          @click="activeTab = 'lumbung'"
-          class="px-5 py-2.5 rounded-2xl  text-xs transition-all cursor-pointer flex items-center gap-2"
-          :class="activeTab === 'lumbung'
-            ? 'bg-[#99c30c] text-[#324d1d] shadow-lg shadow-[#324d1d]/40'
-            : 'bg-[#99c30c]/20 text-white hover:bg-[#99c30c]/20'"
-        >
-          <Warehouse :size="16" />
-          <span class="font-bold">Lumbung Hasil Panen ({{ harvests.length }})</span>
-        </button>
+          <button
+            @click="activeTab = 'lumbung'"
+            class="px-5 py-2.5 rounded-2xl text-xs transition-all cursor-pointer flex items-center gap-2"
+            :class="activeTab === 'lumbung'
+              ? 'bg-[#99c30c] text-[#324d1d] shadow-lg shadow-[#324d1d]/40'
+              : 'bg-[#99c30c]/20 text-white hover:bg-[#99c30c]/30'"
+          >
+            <Warehouse :size="16" />
+            <span class="font-bold">Lumbung Hasil Panen ({{ harvests.length }})</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button
+            @click="handleDownloadBukuTaniPdf"
+            type="button"
+            class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+          >
+            <FileDown :size="14" />
+            <span>Unduh PDF</span>
+          </button>
+          <button
+            @click="handleDownloadBukuTaniCsv"
+            type="button"
+            class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-bold flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
+          >
+            <FileSpreadsheet :size="14" />
+            <span>CSV</span>
+          </button>
+        </div>
       </div>
     </PageBanner>
 
@@ -276,25 +297,59 @@
           <div
             v-for="harvest in harvests"
             :key="harvest.id"
-            class="bg-white border border-slate-200 rounded-3xl p-4 shadow-xs flex items-center justify-between"
+            class="bg-white border border-slate-200 rounded-3xl p-4 shadow-xs space-y-3"
           >
-            <div>
-              <div class="flex items-center gap-2">
-                <span class="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-[#99c30c]/20 text-[#324d1d] uppercase">
-                  {{ harvest.status }}
-                </span>
-                <span class="text-[11px] text-slate-400 font-bold flex items-center gap-1">
-                  <Calendar :size="12" /> {{ harvest.harvest_date }}
-                </span>
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span
+                    class="text-[10px] font-bold px-2 py-0.5 rounded-lg uppercase"
+                    :class="
+                      harvest.status === 'TERJUAL'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : harvest.status === 'TERJUAL_SEBAGIAN'
+                          ? 'bg-[#fed701]/30 text-[#324d1d]'
+                          : 'bg-[#99c30c]/20 text-[#324d1d]'
+                    "
+                  >
+                    {{ harvest.status.replace('_', ' ') }}
+                  </span>
+                  <span class="text-[11px] text-slate-400 font-bold flex items-center gap-1">
+                    <Calendar :size="12" /> {{ harvest.harvest_date }}
+                  </span>
+                </div>
+                <h4 class="text-sm font-extrabold text-slate-800 mt-1">{{ harvest.commodity }}</h4>
+                <p v-if="harvest.notes" class="text-xs text-slate-500 mt-0.5">{{ harvest.notes }}</p>
               </div>
-              <h4 class="text-sm font-extrabold text-slate-800 mt-1">{{ harvest.commodity }}</h4>
-              <p v-if="harvest.notes" class="text-xs text-slate-500 mt-0.5">{{ harvest.notes }}</p>
+
+              <div class="text-right shrink-0">
+                <div class="text-xl font-bold text-[#324d1d]">
+                  {{ (harvest.total_weight_kg || 0).toLocaleString('id-ID') }} <span class="text-xs font-bold text-slate-500">Kg</span>
+                </div>
+              </div>
             </div>
 
-            <div class="text-right">
-              <div class="text-xl font-bold text-[#324d1d]">
-                {{ harvest.total_weight_kg }} <span class="text-xs font-bold text-slate-500">Kg</span>
-              </div>
+            <!-- Kelola Status & Hapus -->
+            <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+              <select
+                :value="harvest.status"
+                @change="handleUpdateHarvestStatus(harvest, ($event.target as HTMLSelectElement).value)"
+                class="text-[11px] font-bold text-slate-700 bg-[#fff2d9] border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-[#324d1d] cursor-pointer"
+              >
+                <option value="TERSIMPAN">Tersimpan di Lumbung</option>
+                <option value="TERJUAL_SEBAGIAN">Terjual Sebagian</option>
+                <option value="TERJUAL">Sudah Terjual</option>
+              </select>
+
+              <button
+                @click="handleDeleteHarvest(harvest)"
+                type="button"
+                class="text-xs text-rose-500 hover:text-rose-700 hover:bg-rose-50 px-2.5 py-1.5 rounded-xl font-bold flex items-center gap-1 transition-all cursor-pointer"
+                title="Hapus catatan panen"
+              >
+                <Trash2 :size="13" />
+                <span>Hapus</span>
+              </button>
             </div>
           </div>
         </div>
@@ -597,10 +652,13 @@ import { ref, onMounted, computed, watch } from 'vue';
 import { api, InventoryItem, HarvestItem, MarketPrice } from '@/services/api';
 import { useUserState } from '@/services/userState';
 import { showConfirm, showSuccess, showError, showWarning } from '@/utils/swal';
+import Swal from 'sweetalert2';
+import { downloadBukuTaniPdf, downloadBukuTaniCsv } from '@/utils/reportExporter';
+import { useFarmlandState } from '@/composables/useFarmlandState';
 import { 
   Package, Warehouse, Plus, AlertTriangle, 
   Trash2, X, TrendingUp, ArrowUpRight, Calendar,
-  MessageCircle, Check
+  MessageCircle, Check, FileDown, FileSpreadsheet
 } from 'lucide-vue-next';
 import BaseModal from '@/components/ui/BaseModal.vue';
 import FormLabel from '@/components/ui/FormLabel.vue';
@@ -608,6 +666,7 @@ import PageBanner from '@/components/ui/PageBanner.vue';
 import PageLayout from '@/components/layout/PageLayout.vue';
 
 const { currentPersona, currentUserId } = useUserState();
+const { globalFarmlands, activeFarmId, loadGlobalFarmlands } = useFarmlandState();
 const activeTab = ref<'stok' | 'lumbung'>('stok');
 
 // Daftar Kios / Toko Saprotan Mitra Ekosistem
@@ -644,7 +703,7 @@ const selectedOrderItem = ref<InventoryItem | null>(null);
 const orderForm = ref({
   quantity: 6,
   selectedStoreIndex: 0,
-  delivery_address: 'Desa Sukamaju, Jawa Timur',
+  delivery_address: '',
   notes: ''
 });
 
@@ -722,6 +781,43 @@ const handleConfirmArrival = async (item: InventoryItem, order: any) => {
     if (idx !== -1) {
       inventory.value[idx] = res.item;
     }
+
+    // Tawarkan integrasi pencatatan biaya langsung ke Buku Modal Lahan aktif
+    await loadGlobalFarmlands(currentUserId.value);
+    const targetFarm =
+      globalFarmlands.value.find((f) => f.id === activeFarmId.value) || globalFarmlands.value[0];
+
+    if (targetFarm) {
+      const { isConfirmed, value } = await Swal.fire({
+        title: 'Stok Bertambah! Catat ke Buku Modal?',
+        text: `Masukkan total biaya pembelian ${order.quantity} ${order.unit} ${item.name} agar otomatis tercatat ke Buku Modal "${targetFarm.name}" (atau lewati).`,
+        input: 'number',
+        inputPlaceholder: 'Total biaya (Rp), mis. 350000',
+        inputAttributes: { min: '1000', step: '1000' },
+        showCancelButton: true,
+        confirmButtonText: 'Catat ke Modal Lahan',
+        cancelButtonText: 'Lewati',
+        confirmButtonColor: '#324d1d',
+      });
+
+      if (isConfirmed && Number(value) > 0) {
+        const expCategory =
+          item.type === 'BIBIT' ? 'BENIH_BIBIT' : item.type === 'OBAT' ? 'OBAT_HAMA' : 'PUPUK_NUTRISI';
+        await api.recordFarmExpense(targetFarm.id, {
+          item_name: `Restock ${item.name} (${order.quantity} ${order.unit}) — ${order.store_name}`,
+          amount: Number(value),
+          category: expCategory,
+          source: 'MANUAL',
+        });
+        window.dispatchEvent(new CustomEvent('agribuddy:refresh-farmlands'));
+        showSuccess(
+          'Tersinkron ke Buku Modal!',
+          `Biaya Rp ${Number(value).toLocaleString('id-ID')} tercatat pada "${targetFarm.name}".`
+        );
+        return;
+      }
+    }
+
     showSuccess('Stok Bertambah', res.message || 'Stok berhasil ditambahkan!');
   } catch (err: any) {
     showError('Gagal Konfirmasi', err.message || 'Gagal mengonfirmasi pesanan');
@@ -786,6 +882,51 @@ const filteredInventory = computed(() => {
 const totalHarvestWeight = computed(() => {
   return harvests.value.reduce((acc, curr) => acc + (Number(curr.total_weight_kg) || 0), 0);
 });
+
+const handleUpdateHarvestStatus = async (harvest: HarvestItem, newStatus: string) => {
+  try {
+    const updated = await api.updateHarvest(harvest.id, { status: newStatus });
+    const idx = harvests.value.findIndex((h) => h.id === harvest.id);
+    if (idx !== -1) harvests.value[idx] = updated;
+    showSuccess('Status Diperbarui', `Status panen "${harvest.commodity}" diubah menjadi ${newStatus.replace('_', ' ')}.`);
+  } catch (err: any) {
+    showError('Gagal Memperbarui', err.message || 'Gagal memperbarui status panen');
+  }
+};
+
+const handleDeleteHarvest = async (harvest: HarvestItem) => {
+  const confirmed = await showConfirm({
+    title: `Hapus Catatan Panen?`,
+    text: `Hapus "${harvest.commodity}" (${harvest.total_weight_kg} kg) dari Lumbung Panen?`,
+    confirmButtonText: 'Hapus',
+    cancelButtonText: 'Batal',
+    isDanger: true,
+  });
+  if (!confirmed) return;
+  try {
+    await api.deleteHarvest(harvest.id);
+    harvests.value = harvests.value.filter((h) => h.id !== harvest.id);
+    showSuccess('Berhasil Dihapus', 'Catatan panen berhasil dihapus dari lumbung.');
+  } catch (err: any) {
+    showError('Gagal Menghapus', err.message || 'Gagal menghapus catatan panen');
+  }
+};
+
+const handleDownloadBukuTaniPdf = () => {
+  downloadBukuTaniPdf(inventory.value, harvests.value, {
+    name: currentPersona.value?.name || 'Pak Joko',
+    location: currentPersona.value?.location || 'Desa Sukamaju',
+    phone: (currentPersona.value as any)?.whatsapp_number || '08123456789',
+  });
+};
+
+const handleDownloadBukuTaniCsv = () => {
+  downloadBukuTaniCsv(inventory.value, harvests.value, {
+    name: currentPersona.value?.name || 'Pak Joko',
+    location: currentPersona.value?.location || 'Desa Sukamaju',
+    phone: (currentPersona.value as any)?.whatsapp_number || '08123456789',
+  });
+};
 
 const loadData = async () => {
   try {

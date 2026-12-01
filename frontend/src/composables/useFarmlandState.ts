@@ -16,7 +16,7 @@ export const useFarmlandState = () => {
       isLoadingFarmlands.value = true;
       const targetUserId = userId || getActiveUserId();
       const list = await api.getFarmlands(targetUserId);
-      const activeList = list.filter(f => f.status !== 'DRAFT');
+      const activeList = list.filter(f => f.status !== 'DRAFT' && f.status !== 'COMPLETED');
       globalFarmlands.value = activeList;
 
       if (activeList.length > 0) {

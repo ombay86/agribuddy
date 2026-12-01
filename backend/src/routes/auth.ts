@@ -1,6 +1,8 @@
 import { Router, Request, Response } from 'express';
 import { createHash } from 'node:crypto';
 import { db } from '../database/db.js';
+import { verifyAdminPasscode, issueAdminToken } from './admin.js';
+import { verifyPin, sanitizeUserForResponse } from '../utils/crypto.js';
 
 const router = Router();
 const FARMER_AVATAR = '/icons/petani.svg';
@@ -158,7 +160,14 @@ router.post('/register', (req: Request, res: Response) => {
       phone_number, 
       pin, 
       role = 'PETANI_MANDIRI', 
-      village, 
+      address,
+      province,
+      city,
+      district,
+      subdistrict,
+      village,
+      latitude,
+      longitude,
       commodity = 'Padi Inpari 32', 
       land_size_ha = 1.0, 
       bio 
@@ -194,8 +203,15 @@ router.post('/register', (req: Request, res: Response) => {
       PENGGILINGAN_PADI: { label: "Penggilingan & Pengepul", badge: "Penggilingan", avatar: FARMER_AVATAR },
     };
 
-    const roleInfo = roleBadges[role] || roleBadges.PETANI_MANDIRI;
+    // Pastikan registrasi publik selalu berklasifikasi USER (tidak boleh mendaftar sebagai ADMIN)
+    const safeRole = role === 'ADMIN' ? 'PETANI_MANDIRI' : role;
+    const roleInfo = roleBadges[safeRole] || roleBadges.PETANI_MANDIRI;
     const newUserId = `usr_${Date.now()}`;
+
+    const composedVillage =
+      (village && village.trim()) ||
+      [subdistrict, district, city].filter((p: any) => p && String(p).trim()).join(', ') ||
+      "Belum diatur";
 
     const newUser = {
       id: newUserId,
@@ -203,11 +219,19 @@ router.post('/register', (req: Request, res: Response) => {
       username: cleanUsername,
       phone_number: cleanPhone,
       pin: pin ? String(pin).trim() : "1234",
-      role,
+      role: safeRole,
+      account_type: 'USER',
       role_label: roleInfo.label,
       category_badge: roleInfo.badge,
       avatar: roleInfo.avatar,
-      village: (village && village.trim()) || "Desa Sukamaju, Jawa Timur",
+      address: (address && String(address).trim()) || "",
+      province: (province && String(province).trim()) || "",
+      city: (city && String(city).trim()) || "",
+      district: (district && String(district).trim()) || "",
+      subdistrict: (subdistrict && String(subdistrict).trim()) || "",
+      village: composedVillage,
+      latitude: latitude !== undefined ? Number(latitude) : undefined,
+      longitude: longitude !== undefined ? Number(longitude) : undefined,
       commodity: (commodity && commodity.trim()) || "Padi Inpari 32",
       land_size_ha: Number(land_size_ha) || 1.0,
       whatsapp_number: cleanPhone,
@@ -220,7 +244,7 @@ router.post('/register', (req: Request, res: Response) => {
     res.json({
       success: true,
       message: "Akun baru berhasil didaftarkan!",
-      user: insertedUser
+      user: sanitizeUserForResponse(insertedUser)
     });
   } catch (err: any) {
     res.status(500).json({ detail: "Gagal mendaftarkan akun baru: " + (err.message || err) });
@@ -235,6 +259,29 @@ router.post('/login', (req: Request, res: Response) => {
   const cleanPhone = phone_number ? String(phone_number).trim() : '';
   const cleanUsername = username ? String(username).trim().replace(/^@/, '').toLowerCase() : '';
 
+  // Klasifikasi Khusus Akun Administrator
+  if (cleanUsername === 'admin' || cleanPhone === '08000000000') {
+    if (!verifyAdminPasscode(String(pin || ''))) {
+      return res.status(401).json({ detail: "Passcode Administrator tidak sesuai." });
+    }
+    const adminToken = issueAdminToken();
+    return res.json({
+      id: 'usr_admin',
+      full_name: 'Administrator AgriBuddy',
+      username: 'admin',
+      phone_number: '08000000000',
+      role: 'ADMIN',
+      account_type: 'ADMIN',
+      role_label: 'Administrator Ekosistem',
+      category_badge: 'Administrator',
+      avatar: FARMER_AVATAR,
+      village: 'Pusat Kendali AgriBuddy',
+      commodity: 'Manajemen Sistem',
+      land_size_ha: 0,
+      admin_token: adminToken
+    });
+  }
+
   let user = users.find((u: any) => 
     (cleanPhone && u.phone_number && u.phone_number.trim() === cleanPhone) ||
     (cleanUsername && u.username && u.username.toLowerCase() === cleanUsername)
@@ -242,28 +289,81 @@ router.post('/login', (req: Request, res: Response) => {
 
   // Jika akun tidak ditemukan
   if (!user) {
-    // Jika nomor telepon adalah demo default, buat user default
+    // Jika nomor telepon adalah demo default, reset data demo & kembalikan user default
     if (cleanPhone === '08123456789') {
-      user = users.find((u: any) => u.id === 'usr_petani') || users[0];
+      db.resetDummyUserData('usr_petani');
+      const freshUsers = db.getCollection("users");
+      user = freshUsers.find((u: any) => u.id === 'usr_petani') || freshUsers[0];
       const normalizedUser = user ? normalizeLegacyDefaultAvatar(user) : user;
-      return res.json({ ...normalizedUser, avatar: normalizeAvatar(user?.avatar) });
+      return res.json({
+        ...sanitizeUserForResponse(normalizedUser || {}),
+        avatar: normalizeAvatar(user?.avatar),
+        is_demo_reset: true
+      });
     }
     return res.status(404).json({ 
       detail: "Nomor HP atau Username belum terdaftar. Silakan buat akun baru terlebih dahulu." 
     });
   }
 
-  // Cek validasi PIN jika tersedia
-  if (user.pin && pin && String(pin).trim() !== String(user.pin).trim()) {
-    return res.status(401).json({ detail: "Kode PIN yang Anda masukkan tidak sesuai." });
+  // Cek validasi PIN ter-hash (scrypt) dengan constant-time comparison
+  if (user.pin) {
+    if (!pin || !verifyPin(String(pin), user.pin)) {
+      return res.status(401).json({ detail: "Kode PIN yang Anda masukkan tidak sesuai." });
+    }
   }
 
-  res.json({ ...normalizeLegacyDefaultAvatar(user), avatar: normalizeAvatar(user.avatar) });
+  // Reset otomatis database akun dummy setiap kali login ulang
+  let isDemoReset = false;
+  if (db.isDummyUserId(user.id)) {
+    const resetRes = db.resetDummyUserData(user.id);
+    isDemoReset = resetRes.reset;
+    const freshUsers = db.getCollection("users");
+    user = freshUsers.find((u: any) => u.id === user.id) || user;
+  }
+
+  res.json({
+    ...sanitizeUserForResponse(normalizeLegacyDefaultAvatar(user)),
+    avatar: normalizeAvatar(user.avatar),
+    account_type: user.role === 'ADMIN' ? 'ADMIN' : 'USER',
+    is_demo_reset: isDemoReset
+  });
+});
+
+// POST /reset-demo (Dipanggil saat quick-login akun dummy agar data kembali ke kondisi awal)
+router.post('/reset-demo', (req: Request, res: Response) => {
+  const userId = (req.body?.user_id as string) || (req.headers['x-user-id'] as string) || '';
+  if (!userId || !db.isDummyUserId(userId)) {
+    return res.json({ reset: false, message: 'Bukan akun uji coba, data tidak direset.' });
+  }
+  const result = db.resetDummyUserData(userId);
+  res.json({
+    ...result,
+    message: 'Data akun uji coba berhasil direset ke kondisi awal.'
+  });
 });
 
 // GET /profile
 router.get('/profile', (req: Request, res: Response) => {
   const userId = (req.headers['x-user-id'] as string) || 'usr_petani';
+
+  if (userId === 'usr_admin') {
+    return res.json({
+      id: 'usr_admin',
+      full_name: 'Administrator AgriBuddy',
+      username: 'admin',
+      phone_number: '08000000000',
+      role: 'ADMIN',
+      account_type: 'ADMIN',
+      role_label: 'Administrator Ekosistem',
+      category_badge: 'Administrator',
+      avatar: FARMER_AVATAR,
+      village: 'Pusat Kendali AgriBuddy',
+      commodity: 'Manajemen Sistem',
+      land_size_ha: 0
+    });
+  }
+
   const users = db.getCollection("users");
   let user = users.find((u: any) => u.id === userId);
 
@@ -287,13 +387,18 @@ router.get('/profile', (req: Request, res: Response) => {
     }
   }
 
-  res.json({ ...normalizeLegacyDefaultAvatar(user), avatar: normalizeAvatar(user.avatar) });
+  res.json({ ...sanitizeUserForResponse(normalizeLegacyDefaultAvatar(user)), avatar: normalizeAvatar(user.avatar) });
 });
 
 // PUT /profile
 router.put('/profile', (req: Request, res: Response) => {
   const userId = (req.headers['x-user-id'] as string) || 'usr_petani';
-  const updates = req.body;
+  const updates = { ...req.body };
+  delete updates.id;
+  delete updates.account_type;
+  if (updates.role === 'ADMIN' && userId !== 'usr_admin') {
+    delete updates.role;
+  }
 
   if (updates.username) {
     const cleanUsername = String(updates.username).trim().replace(/^@/, '').toLowerCase();
@@ -305,12 +410,55 @@ router.put('/profile', (req: Request, res: Response) => {
     updates.username = cleanUsername;
   }
 
+  if (updates.subdistrict || updates.district || updates.city) {
+    const composed = [updates.subdistrict, updates.district, updates.city]
+      .filter((p: any) => p && String(p).trim())
+      .join(', ');
+    if (composed) {
+      updates.village = composed;
+    }
+  }
+
+  // Handle pembaruan profil Administrator secara aman tanpa 404
+  if (userId === 'usr_admin') {
+    const existingAdmin = db.getCollection("users").find((u: any) => u.id === 'usr_admin');
+    if (existingAdmin) {
+      const updatedAdmin = db.update("users", 'usr_admin', updates);
+      return res.json(updatedAdmin);
+    }
+    const adminProfile = {
+      id: 'usr_admin',
+      full_name: updates.full_name || 'Administrator AgriBuddy',
+      username: updates.username || 'admin',
+      phone_number: updates.phone_number || '08000000000',
+      whatsapp_number: updates.whatsapp_number || updates.phone_number || '08000000000',
+      role: 'ADMIN',
+      account_type: 'ADMIN',
+      role_label: 'Administrator Ekosistem',
+      category_badge: 'Administrator',
+      avatar: FARMER_AVATAR,
+      address: updates.address || '',
+      province: updates.province || '',
+      city: updates.city || '',
+      district: updates.district || '',
+      subdistrict: updates.subdistrict || '',
+      village: updates.village || 'Pusat Kendali AgriBuddy',
+      latitude: updates.latitude,
+      longitude: updates.longitude,
+      commodity: updates.commodity || 'Manajemen Sistem',
+      land_size_ha: 0,
+      bio: updates.bio || 'Pengelola Ekosistem AgriBuddy',
+      avatar_url: updates.avatar_url
+    };
+    return res.json(adminProfile);
+  }
+
   const updated = db.update("users", userId, updates);
 
   if (!updated) {
     return res.status(404).json({ detail: "Pengguna tidak ditemukan" });
   }
-  res.json(updated);
+  res.json(sanitizeUserForResponse(updated));
 });
 
 // GET /users-search

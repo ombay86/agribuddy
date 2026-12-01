@@ -1,37 +1,36 @@
-import { createRouter, createWebHistory } from 'vue-router'
-import MonitoringView from '@/views/MonitoringView.vue'
-import RencanaTaniView from '@/views/RencanaTaniView.vue'
-import DokterTaniView from '@/views/DokterTaniView.vue'
-import BukuTaniView from '@/views/BukuTaniView.vue'
-import KatalogView from '@/views/KatalogView.vue'
-import ProfilView from '@/views/ProfilView.vue'
-import LoginView from '@/views/LoginView.vue'
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { useUserState } from '@/services/userState'
 
-const routes = [
-  { path: '/login', name: 'Login', component: LoginView },
+const routes: RouteRecordRaw[] = [
+  { path: '/login', name: 'Login', component: () => import('@/views/LoginView.vue') },
+  { path: '/backoffice', name: 'Backoffice', component: () => import('@/views/BackofficeView.vue') },
+  { path: '/admin', redirect: '/backoffice' },
+  { path: '/admin-space', name: 'AdminSpace', component: () => import('@/views/AdminSpaceView.vue') },
 
   // 1. Menu Utama: Monitoring Sawah & Cuaca (Beranda Utama)
-  { path: '/', name: 'Monitoring', component: MonitoringView },
+  { path: '/', name: 'Monitoring', component: () => import('@/views/MonitoringView.vue') },
   { path: '/monitoring', redirect: '/' },
 
   // 2. Rencana Tani AI (Smart Farm Planner & Biaya Modal)
-  { path: '/rencana', name: 'RencanaTani', component: RencanaTaniView },
+  { path: '/rencana', name: 'RencanaTani', component: () => import('@/views/RencanaTaniView.vue') },
 
   // 3. Agri AI (Asisten Cerdas & Fitopatologi via Gemini)
-  { path: '/dokter', name: 'AgriAI', component: DokterTaniView },
+  { path: '/dokter', name: 'AgriAI', component: () => import('@/views/DokterTaniView.vue') },
 
   // 4. Buku Tani (Inventaris Saprotan & Lumbung Panen)
-  { path: '/buku-tani', name: 'BukuTani', component: BukuTaniView },
+  { path: '/buku-tani', name: 'BukuTani', component: () => import('@/views/BukuTaniView.vue') },
   { path: '/inventaris', redirect: '/buku-tani' },
   { path: '/lumbung', redirect: '/buku-tani' },
 
   // 5. Direktori Layanan & Mitra Ekosistem (Kontak Langsung via WhatsApp)
-  { path: '/layanan', name: 'Layanan', component: KatalogView },
+  { path: '/layanan', name: 'Layanan', component: () => import('@/views/KatalogView.vue') },
   { path: '/katalog', redirect: '/layanan' },
 
   // 6. Profil Petani Mandiri
-  { path: '/profil', name: 'Profil', component: ProfilView },
+  { path: '/profil', name: 'Profil', component: () => import('@/views/ProfilView.vue') },
+
+  // 7. Pusat Notifikasi Lengkap
+  { path: '/notifikasi', name: 'Notifikasi', component: () => import('@/views/NotifikasiView.vue') },
 
   // Redirect legacy paths
   { path: '/jejaring', redirect: '/' },
@@ -47,12 +46,38 @@ const router = createRouter({
   }
 })
 
-router.beforeEach((to, from, next) => {
-  const { isAuthenticated } = useUserState();
+router.beforeEach((to, _from, next) => {
+  const { isAuthenticated, isAdmin } = useUserState();
+
+  // 1. Proteksi ketat Backoffice: user biasa yang sedang login dilarang mengakses /backoffice
+  if (to.path.startsWith('/backoffice')) {
+    if (isAuthenticated.value && !isAdmin.value) {
+      next('/');
+      return;
+    }
+    next();
+    return;
+  }
+
+  // 2. Proteksi ketat Ruang Admin di sisi user: hanya ADMIN yang diizinkan
+  if (to.path.startsWith('/admin-space')) {
+    if (!isAuthenticated.value) {
+      next('/login');
+      return;
+    }
+    if (!isAdmin.value) {
+      next('/');
+      return;
+    }
+    next();
+    return;
+  }
+
+  // 3. Proteksi halaman aplikasi standar
   if (to.path !== '/login' && !isAuthenticated.value) {
     next('/login');
   } else if (to.path === '/login' && isAuthenticated.value) {
-    next('/');
+    next(isAdmin.value ? '/admin-space' : '/');
   } else {
     next();
   }

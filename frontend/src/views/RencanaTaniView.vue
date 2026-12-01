@@ -299,66 +299,7 @@
             </div>
           </div>
 
-          <!-- 4. STATUS KEPEMILIKAN LAHAN & BIAYA SEWA -->
-          <div class="space-y-2 bg-[#fff2d9]/50 border border-slate-200/90 rounded-2xl p-3.5">
-            <label class="text-xs font-bold text-slate-700 flex justify-between items-center">
-              <span>Status Kepemilikan Lahan:</span>
-              <span class="text-[11px] font-semibold text-slate-500">Mempengaruhi komponen RAB Sewa Tanah</span>
-            </label>
-            <div class="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                @click="form.ownership_type = 'MILIK_SENDIRI'"
-                class="p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col gap-0.5"
-                :class="form.ownership_type === 'MILIK_SENDIRI'
-                  ? 'bg-[#324d1d]/10 border-[#324d1d] text-[#324d1d] font-bold shadow-2xs'
-                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
-              >
-                <div class="flex items-center justify-between">
-                  <span class="text-xs font-bold">Milik Sendiri</span>
-                  <span v-if="form.ownership_type === 'MILIK_SENDIRI'" class="text-[10px] bg-[#324d1d] text-white px-1.5 py-0.2 rounded-md">Dipilih</span>
-                </div>
-                <span class="text-[10px] text-slate-500">Tanpa biaya sewa tanah pada anggaran</span>
-              </button>
-
-              <button
-                type="button"
-                @click="form.ownership_type = 'SEWA'"
-                class="p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col gap-0.5"
-                :class="form.ownership_type === 'SEWA'
-                  ? 'bg-[#324d1d]/10 border-[#324d1d] text-[#324d1d] font-bold shadow-2xs'
-                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
-              >
-                <div class="flex items-center justify-between">
-                  <span class="text-xs font-bold">Sewa Lahan</span>
-                  <span v-if="form.ownership_type === 'SEWA'" class="text-[10px] bg-[#324d1d] text-white px-1.5 py-0.2 rounded-md">Dipilih</span>
-                </div>
-                <span class="text-[10px] text-slate-500">Hitung tarif sewa lahan per musim ke RAB</span>
-              </button>
-            </div>
-
-            <!-- Jika Sewa Lahan, tampilkan input tarif sewa per Hektar -->
-            <div v-if="form.ownership_type === 'SEWA'" class="pt-2 space-y-1">
-              <label class="text-[11px] font-bold text-slate-700 flex justify-between">
-                <span>Biaya Sewa Tanah per Hektar (per Musim Tanam):</span>
-                <span class="text-[#324d1d] font-bold">Total: Rp {{ ((form.rental_cost || 0) * form.land_size_ha).toLocaleString('id-ID') }}</span>
-              </label>
-              <div class="relative">
-                <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-xs font-bold text-slate-400">Rp</span>
-                <input
-                  v-model.number="form.rental_cost"
-                  type="number"
-                  step="100000"
-                  min="0"
-                  placeholder="Contoh: 3500000"
-                  class="w-full pl-9 pr-14 py-2 rounded-xl border border-slate-300 font-bold text-xs text-slate-800 focus:outline-none focus:border-[#99c30c] bg-white"
-                />
-                <span class="absolute inset-y-0 right-0 pr-3 flex items-center text-[11px] font-semibold text-slate-400">/ Ha</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 5. KOMODITAS, TANAH, AIR HASIL REKOMENDASI -->
+          <!-- 4. KOMODITAS, TANAH, AIR HASIL REKOMENDASI -->
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
             <!-- Komoditas -->
             <div>
@@ -460,24 +401,46 @@
               </p>
             </div>
             <div
-              class="bg-white/10 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-white/10 text-right self-start sm:self-auto"
+              class="flex flex-col sm:items-end gap-2 self-start sm:self-auto"
             >
-              <span class="text-[10px] text-[#99c30c] font-bold uppercase block"
-                >Total Plafon RAB</span
+              <div
+                class="bg-white/10 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-white/10 text-right"
               >
-              <span class="text-xl text-[#fff] font-bold"
-                >Rp
-                {{
-                  plan.financial_summary.total_budget.toLocaleString("id-ID")
-                }}</span
-              >
+                <span class="text-[10px] text-[#99c30c] font-bold uppercase block"
+                  >Total Plafon RAB</span
+                >
+                <span class="text-xl text-[#fff] font-bold"
+                  >Rp
+                  {{
+                    plan.financial_summary.total_budget.toLocaleString("id-ID")
+                  }}</span
+                >
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button
+                  @click="handleDownloadCurrentRabPdf"
+                  type="button"
+                  class="bg-[#99c30c] hover:bg-[#8ab00a] text-[#1a2b0d] text-[11px] font-bold py-1.5 px-3 rounded-xl shadow-2xs active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer"
+                >
+                  <FileDown :size="13" />
+                  <span>Unduh RAB (PDF)</span>
+                </button>
+                <button
+                  @click="handleDownloadCurrentRabCsv"
+                  type="button"
+                  class="bg-white/15 hover:bg-white/25 text-white border border-white/20 text-[11px] font-bold py-1.5 px-2.5 rounded-xl active:scale-95 transition-all flex items-center gap-1 cursor-pointer"
+                >
+                  <FileSpreadsheet :size="13" />
+                  <span>CSV</span>
+                </button>
+              </div>
             </div>
           </div>
 
           <!-- Rincian Item Anggaran RAB -->
           <SectionCard>
             <div
-              class="flex items-center justify-between pb-3 border-b border-slate-100"
+              class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100"
             >
               <div>
                 <h4
@@ -486,16 +449,108 @@
                   Rincian Anggaran Biaya Usahatani (RAB)
                 </h4>
                 <p class="text-xs text-slate-500">
-                  Estimasi saprotan, traktor, bibit, pupuk, dan tenaga kerja per
-                  fase budidaya
+                  Sesuaikan volume, harga satuan desa Anda, atau tambah item biaya sebelum mengunduh proposal
                 </p>
               </div>
-              <span
-                class="text-xs text-[#324d1d] bg-[#99c30c]/10 px-3 py-1 rounded-full border border-[#99c30c]/40"
-              >
-                {{ plan.budget_items.length }} Item Biaya
-              </span>
+              <div class="flex items-center gap-2 shrink-0">
+                <span
+                  class="text-xs text-[#324d1d] font-bold bg-[#99c30c]/10 px-3 py-1 rounded-full border border-[#99c30c]/40"
+                >
+                  {{ plan.budget_items.length }} Item
+                </span>
+                <button
+                  @click="showAddRabItemForm = !showAddRabItemForm"
+                  type="button"
+                  class="text-xs bg-[#324d1d]/90 hover:bg-[#324d1d] text-white font-bold px-3 py-1.5 rounded-xl active:scale-95 transition-all flex items-center gap-1 cursor-pointer"
+                >
+                  <PlusCircle :size="13" />
+                  <span>{{ showAddRabItemForm ? "Tutup Form" : "Tambah Item" }}</span>
+                </button>
+              </div>
             </div>
+
+            <!-- Form Tambah Item RAB Kustom -->
+            <form
+              v-if="showAddRabItemForm"
+              @submit.prevent="addCustomRabItem"
+              class="p-4 rounded-2xl bg-[#99c30c]/10 border border-[#99c30c]/40 space-y-3 text-xs"
+            >
+              <div class="flex items-center justify-between">
+                <span class="font-extrabold text-[#324d1d] uppercase text-[11px]">Tambah Komponen Biaya Kustom</span>
+                <span class="font-bold text-[#324d1d]">
+                  Subtotal: Rp {{ Math.round((newRabItem.quantity || 0) * (newRabItem.unit_price || 0)).toLocaleString("id-ID") }}
+                </span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input
+                  v-model="newRabItem.name"
+                  required
+                  placeholder="Nama kebutuhan (mis. Jaring Pengusir Burung)"
+                  class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold text-slate-800 focus:outline-none focus:border-[#324d1d]"
+                />
+                <select
+                  v-model="newRabItem.phase"
+                  class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 focus:outline-none focus:border-[#324d1d]"
+                >
+                  <option value="Olah Tanah & Lahan">Olah Tanah & Lahan</option>
+                  <option value="Persemaian & Benih">Persemaian & Benih</option>
+                  <option value="Tanam">Tanam</option>
+                  <option value="Nutrisi & Pemupukan">Nutrisi & Pemupukan</option>
+                  <option value="Pengairan">Pengairan</option>
+                  <option value="Perlindungan Tanaman">Perlindungan Tanaman</option>
+                  <option value="Panen & Pasca Panen">Panen & Pasca Panen</option>
+                  <option value="Biaya Lainnya">Biaya Lainnya</option>
+                </select>
+              </div>
+              <div class="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label class="text-[10px] font-bold text-slate-500 block mb-0.5">Volume</label>
+                  <input
+                    v-model.number="newRabItem.quantity"
+                    type="number"
+                    step="0.1"
+                    min="0.1"
+                    required
+                    class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-800"
+                  />
+                </div>
+                <div>
+                  <label class="text-[10px] font-bold text-slate-500 block mb-0.5">Satuan</label>
+                  <input
+                    v-model="newRabItem.unit"
+                    required
+                    placeholder="Paket / Kg / Hari"
+                    class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-semibold text-slate-800"
+                  />
+                </div>
+                <div>
+                  <label class="text-[10px] font-bold text-slate-500 block mb-0.5">Harga Satuan (Rp)</label>
+                  <input
+                    v-model.number="newRabItem.unit_price"
+                    type="number"
+                    min="0"
+                    step="1000"
+                    required
+                    class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-800"
+                  />
+                </div>
+              </div>
+              <div class="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  @click="showAddRabItemForm = false"
+                  class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-slate-600 font-bold cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  class="px-4 py-1.5 rounded-xl bg-[#324d1d] text-white font-bold cursor-pointer active:scale-95"
+                >
+                  Simpan ke RAB
+                </button>
+              </div>
+            </form>
 
             <!-- List Item RAB -->
             <div class="space-y-3">
@@ -504,8 +559,8 @@
                 :key="item.id"
                 class="bg-[#fff2d9]/70 border border-slate-200 rounded-2xl p-4 space-y-2 hover:border-[#324d1d] transition-all"
               >
-                <div class="flex items-start justify-between">
-                  <div>
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0 flex-1">
                     <span
                       class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full tracking-wider"
                       :class="getCategoryBadgeClass(item.category)"
@@ -516,13 +571,86 @@
                       {{ item.name }}
                     </h4>
                   </div>
-                  <div class="text-right">
-                    <span class="text-sm text-[#324d1d] font-bold">
-                      Rp {{ item.total_price.toLocaleString("id-ID") }}
-                    </span>
-                    <div class="text-[10px] text-slate-500 font-semibold">
-                      {{ item.quantity }} {{ item.unit }} @ Rp
-                      {{ item.unit_price.toLocaleString("id-ID") }}
+                  <div class="flex items-start gap-2 shrink-0">
+                    <div class="text-right">
+                      <span class="text-sm text-[#324d1d] font-bold">
+                        Rp {{ item.total_price.toLocaleString("id-ID") }}
+                      </span>
+                      <div class="text-[10px] text-slate-500 font-semibold">
+                        {{ item.quantity }} {{ item.unit }} @ Rp
+                        {{ item.unit_price.toLocaleString("id-ID") }}
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-1 pt-0.5">
+                      <button
+                        @click="toggleEditRabItem(item.id)"
+                        type="button"
+                        :title="editingRabItemId === item.id ? 'Selesai edit' : 'Sesuaikan volume & harga'"
+                        class="p-1.5 rounded-lg border transition-all cursor-pointer"
+                        :class="
+                          editingRabItemId === item.id
+                            ? 'bg-[#324d1d] text-white border-[#324d1d]'
+                            : 'bg-white text-slate-600 border-slate-200 hover:border-[#324d1d] hover:text-[#324d1d]'
+                        "
+                      >
+                        <Check v-if="editingRabItemId === item.id" :size="12" />
+                        <Pencil v-else :size="12" />
+                      </button>
+                      <button
+                        @click="removeRabItem(item.id)"
+                        type="button"
+                        title="Hapus item dari RAB"
+                        class="p-1.5 rounded-lg bg-white text-rose-500 border border-slate-200 hover:bg-rose-50 hover:border-rose-200 transition-all cursor-pointer"
+                      >
+                        <Trash2 :size="12" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Inline Editor untuk Kustomisasi Harga & Volume -->
+                <div
+                  v-if="editingRabItemId === item.id"
+                  class="p-3 rounded-xl bg-white border border-[#99c30c]/60 space-y-2 text-xs animate-in fade-in"
+                >
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div class="sm:col-span-3">
+                      <label class="text-[10px] font-bold text-slate-500 block mb-0.5">Nama Item Biaya</label>
+                      <input
+                        v-model="item.name"
+                        type="text"
+                        class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-semibold text-slate-800 focus:outline-none focus:border-[#324d1d]"
+                      />
+                    </div>
+                    <div>
+                      <label class="text-[10px] font-bold text-slate-500 block mb-0.5">Volume</label>
+                      <input
+                        v-model.number="item.quantity"
+                        @input="recalculateRabTotals"
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-800 focus:outline-none focus:border-[#324d1d]"
+                      />
+                    </div>
+                    <div>
+                      <label class="text-[10px] font-bold text-slate-500 block mb-0.5">Satuan</label>
+                      <input
+                        v-model="item.unit"
+                        type="text"
+                        class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-semibold text-slate-800 focus:outline-none focus:border-[#324d1d]"
+                      />
+                    </div>
+                    <div>
+                      <label class="text-[10px] font-bold text-slate-500 block mb-0.5">Harga Satuan (Rp)</label>
+                      <input
+                        v-model.number="item.unit_price"
+                        @input="recalculateRabTotals"
+                        type="number"
+                        step="500"
+                        min="0"
+                        class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-800 focus:outline-none focus:border-[#324d1d]"
+                      />
                     </div>
                   </div>
                 </div>
@@ -820,6 +948,16 @@
             </button>
 
             <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+              <!-- Unduh Proposal RAB untuk Pendanaan -->
+              <button
+                @click="handleDownloadCurrentRabPdf"
+                type="button"
+                class="py-2 px-3 rounded-xl bg-[#fff2d9] hover:bg-[#fed701]/30 border border-slate-300 text-[#324d1d] text-xs font-bold shadow-2xs active:scale-95 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <FileDown :size="14" />
+                <span>Unduh Proposal (PDF)</span>
+              </button>
+
               <!-- Tombol 1: Simpan Rencana Saja (Draft) -->
               <button
                 @click="savePlanAsDraft"
@@ -829,7 +967,7 @@
               >
                 <Loader2 v-if="isSavingDraft" :size="14" class="animate-spin" />
                 <span>{{
-                  isSavingDraft ? "Menyimpan..." : " Simpan Sebagai Rencana"
+                  isSavingDraft ? "Menyimpan..." : "Simpan Sebagai Rencana"
                 }}</span>
               </button>
 
@@ -970,7 +1108,7 @@
                   Rp
                   {{
                     Math.round(
-                      (draft.land_size_ha || 1) * 6400000,
+                      draft.total_budget || (draft.land_size_ha || 1) * 6400000,
                     ).toLocaleString("id-ID")
                   }}
                 </span>
@@ -979,9 +1117,18 @@
 
             <!-- Card Bottom: Action Buttons -->
             <div
-              class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2"
+              class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap"
             >
               <div class="flex items-center gap-1.5">
+                <button
+                  @click="handleDownloadDraftPdf(draft)"
+                  type="button"
+                  title="Unduh Proposal RAB (PDF)"
+                  class="py-1.5 px-2.5 rounded-xl bg-[#fff2d9] border border-slate-200 text-[#324d1d] hover:bg-[#fed701]/30 text-xs font-bold transition-all flex items-center gap-1 cursor-pointer active:scale-95"
+                >
+                  <FileDown :size="12" />
+                  <span>PDF</span>
+                </button>
                 <button
                   @click="editDraftFarm(draft)"
                   type="button"
@@ -1047,7 +1194,7 @@
             mulai mengontrol proses dan modal usahatani.
           </p>
         </div>
-        <div class="pt-2">
+        <div class="pt-2 flex items-center justify-center gap-2 flex-wrap">
           <button
             @click="
               setTopTab('rencana');
@@ -1056,6 +1203,14 @@
             class="inline-flex font-bold items-center gap-2 px-5 py-2.5 rounded-xl bg-[#324d1d]/90 hover:bg-[#324d1d] text-white text-xs shadow-md transition-all active:scale-95 cursor-pointer"
           >
             <span>Buat Sekarang</span>
+          </button>
+          <button
+            v-if="completedFarmlands.length > 0"
+            @click="setTopTab('histori')"
+            class="inline-flex font-bold items-center gap-2 px-4 py-2.5 rounded-xl bg-[#fff2d9] hover:bg-[#fed701]/30 border border-slate-200 text-[#324d1d] text-xs transition-all active:scale-95 cursor-pointer"
+          >
+            <History :size="14" />
+            <span>Lihat Histori Panen ({{ completedFarmlands.length }})</span>
           </button>
         </div>
       </div>
@@ -1069,19 +1224,48 @@
             class="bg-gradient-to-br from-[#324d1d] to-[#324d1d] text-white rounded-3xl p-6 shadow-sm space-y-4"
           >
             <div
-              class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#324d1d]/80 pb-3"
+              class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-white/10 pb-3"
             >
               <div class="flex items-center gap-2">
-                <h1 class="text-white text-bold">
+                <h1 class="text-white font-bold text-sm sm:text-base">
                   Neraca Kendali Modal & Siklus Budidaya
                 </h1>
               </div>
-              <button
-                @click="openAddExpenseModal()"
-                class="text-xs bg-[#99c30c] font-bold hover:bg-[#99c30c]/80 text-black px-3.5 py-1.5 rounded-xl active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer self-start sm:self-auto shadow-2xs"
-              >
-                <PlusCircle :size="13" /><span class="hover:text-[#fff]">  Tambah Pengeluaran Baru</span>
-              </button>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <button
+                  @click="handleDownloadActiveFarmPdf"
+                  type="button"
+                  title="Unduh Laporan Progres & Realisasi Modal (PDF)"
+                  class="text-[11px] bg-white/15 hover:bg-white/25 text-white border border-white/20 font-bold px-2.5 py-1.5 rounded-xl active:scale-95 transition-all flex items-center gap-1 cursor-pointer"
+                >
+                  <FileDown :size="13" />
+                  <span>PDF</span>
+                </button>
+                <button
+                  @click="handleDownloadActiveFarmCsv"
+                  type="button"
+                  title="Ekspor Realisasi Kas ke Excel/CSV"
+                  class="text-[11px] bg-white/15 hover:bg-white/25 text-white border border-white/20 font-bold px-2.5 py-1.5 rounded-xl active:scale-95 transition-all flex items-center gap-1 cursor-pointer"
+                >
+                  <FileSpreadsheet :size="13" />
+                  <span>CSV</span>
+                </button>
+                <button
+                  @click="openCompleteFarmModal"
+                  type="button"
+                  title="Selesaikan siklus panen & arsipkan ke Histori"
+                  class="text-[11px] bg-[#fed701] hover:bg-[#eab308] text-[#1a2b0d] font-bold px-3 py-1.5 rounded-xl active:scale-95 transition-all flex items-center gap-1 cursor-pointer shadow-2xs"
+                >
+                  <CheckCircle2 :size="13" />
+                  <span>Selesaikan Panen</span>
+                </button>
+                <button
+                  @click="openAddExpenseModal()"
+                  class="text-xs bg-[#99c30c] font-bold hover:bg-[#99c30c]/85 text-[#1a2b0d] px-3 py-1.5 rounded-xl active:scale-95 transition-all flex items-center gap-1 cursor-pointer shadow-2xs"
+                >
+                  <PlusCircle :size="13" /><span>Catat Biaya</span>
+                </button>
+              </div>
             </div>
 
             <!-- 3 Metrics Columns -->
@@ -1195,6 +1379,21 @@
                 "
               >
                 Arus Kas
+              </button>
+              <button
+                @click="leftPanelTab = 'log'"
+                type="button"
+                class="flex-1 py-3 px-4 text-xs flex font-bold items-center justify-center gap-1.5 transition-all cursor-pointer"
+                :class="
+                  leftPanelTab === 'log'
+                    ? 'text-[#324d1d] border-b-2 border-[#99c30c] bg-white'
+                    : 'text-slate-500 hover:text-slate-700'
+                "
+              >
+                Log Histori
+                <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-[#99c30c]/20 text-[#324d1d]">
+                  {{ activeFarm?.activity_logs?.length || 0 }}
+                </span>
               </button>
             </div>
 
@@ -1529,6 +1728,15 @@
 
             <!-- ========== TAB: ARUS KAS ========== -->
             <div v-else-if="leftPanelTab === 'kas'" class="p-5 space-y-5">
+              <!-- Grafik Visual Perbandingan Plafon RAB vs Realisasi -->
+              <ComparisonBarChart
+                title="Grafik Plafon RAB vs Realisasi Biaya per Fase"
+                subtitle="Perbandingan anggaran rencana terhadap pengeluaran aktual lapangan"
+                primary-label="Plafon RAB"
+                secondary-label="Realisasi Aktual"
+                :items="phaseBudgetChartItems"
+              />
+
               <!-- Realisasi per Fase (Budget vs Aktual) -->
               <div class="space-y-2">
                 <h4 class="text-sm text-slate-700 font-bold">Realisasi Modal per Fase</h4>
@@ -1698,6 +1906,53 @@
                       </div>
                     </div>
                   </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ========== TAB: LOG HISTORI AKTIVITAS ========== -->
+            <div v-else-if="leftPanelTab === 'log'" class="p-5 space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h4 class="text-sm text-slate-800 font-bold">
+                    Jejak Histori Aktivitas Pengolahan
+                  </h4>
+                  <p class="text-[11px] text-slate-500">
+                    Rekam jejak kronologis perubahan fase dan realisasi modal lahan ini
+                  </p>
+                </div>
+                <button
+                  @click="setTopTab('histori')"
+                  type="button"
+                  class="text-[11px] font-bold text-[#324d1d] bg-[#99c30c]/15 hover:bg-[#99c30c]/25 px-3 py-1.5 rounded-xl border border-[#99c30c]/40 cursor-pointer transition-all"
+                >
+                  Semua Histori
+                </button>
+              </div>
+
+              <div
+                v-if="!activeFarm?.activity_logs || activeFarm.activity_logs.length === 0"
+                class="text-center py-8 bg-[#fff2d9] rounded-2xl border border-dashed border-slate-200 space-y-1"
+              >
+                <p class="text-xs font-bold text-slate-700">Belum Ada Log Aktivitas</p>
+                <p class="text-[10px] text-slate-400">
+                  Perubahan status fase dan pencatatan biaya akan terekam otomatis di sini.
+                </p>
+              </div>
+
+              <div v-else class="space-y-2.5 pl-3 border-l-2 border-[#99c30c]/60">
+                <div
+                  v-for="log in activeFarm.activity_logs"
+                  :key="log.id"
+                  class="bg-[#fff2d9]/70 border border-slate-200/80 rounded-2xl p-3 space-y-1"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-slate-800">{{ log.title }}</span>
+                    <span class="text-[10px] font-semibold text-slate-400 shrink-0">
+                      {{ log.timestamp }}
+                    </span>
+                  </div>
+                  <p class="text-[11px] text-slate-600 leading-relaxed">{{ log.detail }}</p>
                 </div>
               </div>
             </div>
@@ -1888,6 +2143,136 @@
         </div>
       </div>
     </div>
+
+    <!-- ==================== TAB 3: HISTORI & LAPORAN USAHATANI ==================== -->
+    <div v-else-if="topTab === 'histori'">
+      <FarmHistoryPanel
+        :farmlands="farmlands"
+        :rab-history="rabHistory"
+        :farmer-identity="farmerReportIdentity"
+        @load-rab-to-wizard="handleLoadRabToWizard"
+        @delete-rab-history="handleDeleteRabHistory"
+        @open-farm-control="handleOpenFarmControl"
+      />
+    </div>
+
+    <!-- MODAL 4: SELESAIKAN MUSIM & CATAT HASIL PANEN -->
+    <ModalDialog
+      v-if="isCompleteFarmModalOpen && activeFarm"
+      @close="isCompleteFarmModalOpen = false"
+    >
+      <div class="space-y-1">
+        <div
+          class="inline-flex items-center gap-1.5 bg-[#99c30c]/20 text-[#324d1d] text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase"
+        >
+          Penutupan Siklus Panen
+        </div>
+        <h3 class="text-base text-slate-800 font-bold">
+          Selesaikan Musim & Catat Hasil Panen
+        </h3>
+        <p class="text-xs text-slate-500">
+          Catat hasil panen riil untuk <strong>{{ activeFarm.name }}</strong>. Data akan
+          diarsipkan ke <strong>Histori & Laporan</strong> dan siap diunduh sebagai berkas
+          pendanaan.
+        </p>
+      </div>
+
+      <form @submit.prevent="handleCompleteFarmland" class="space-y-3 pt-1">
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <FormLabel>Hasil Panen Riil (Kg)</FormLabel>
+            <input
+              v-model.number="completeFarmForm.actual_yield_kg"
+              type="number"
+              min="1"
+              required
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 focus:outline-none focus:border-[#99c30c]"
+            />
+          </div>
+          <div>
+            <FormLabel>Harga Jual Aktual (Rp/Kg)</FormLabel>
+            <input
+              v-model.number="completeFarmForm.actual_selling_price_per_kg"
+              type="number"
+              min="100"
+              step="50"
+              required
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 focus:outline-none focus:border-[#99c30c]"
+            />
+          </div>
+        </div>
+
+        <div>
+          <FormLabel>Tanggal Panen</FormLabel>
+          <input
+            v-model="completeFarmForm.harvest_date"
+            type="date"
+            required
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#99c30c] bg-white"
+          />
+        </div>
+
+        <div>
+          <FormLabel>Catatan Kualitas / Pembeli (Opsional)</FormLabel>
+          <input
+            v-model="completeFarmForm.notes"
+            type="text"
+            placeholder="Contoh: GKP kadar air 15%, terjual ke Mitra Penggilingan"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#99c30c]"
+          />
+        </div>
+
+        <!-- Pratinjau Kalkulasi Laba Aktual -->
+        <div class="p-3 rounded-2xl bg-[#fff2d9] border border-slate-200 space-y-1.5 text-xs">
+          <div class="flex justify-between">
+            <span class="text-slate-500 font-semibold">Omzet Aktual:</span>
+            <span class="font-bold text-slate-800">
+              Rp {{ completePreview.revenue.toLocaleString("id-ID") }}
+            </span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-500 font-semibold">Total Realisasi Biaya:</span>
+            <span class="font-bold text-slate-800">
+              Rp {{ completePreview.cost.toLocaleString("id-ID") }}
+            </span>
+          </div>
+          <div class="flex justify-between pt-1 border-t border-slate-200/80">
+            <span class="text-[#324d1d] font-bold">Laba Bersih & ROI Aktual:</span>
+            <span class="font-extrabold text-[#324d1d]">
+              Rp {{ completePreview.profit.toLocaleString("id-ID") }} ({{ completePreview.roi }}%)
+            </span>
+          </div>
+        </div>
+
+        <label class="flex items-center gap-2 text-xs text-slate-700 font-semibold cursor-pointer">
+          <input
+            type="checkbox"
+            v-model="completeFarmForm.sync_to_lumbung"
+            class="rounded text-[#324d1d] focus:ring-[#99c30c]"
+          />
+          <span>Simpan juga hasil panen ke Lumbung Panen (Buku Tani)</span>
+        </label>
+
+        <div class="pt-2 flex items-center gap-2">
+          <button
+            type="button"
+            @click="isCompleteFarmModalOpen = false"
+            class="flex-1 py-2 px-3 rounded-xl border border-slate-300 text-xs font-bold text-slate-600 hover:bg-[#fff2d9] cursor-pointer"
+          >
+            Batal
+          </button>
+          <button
+            type="submit"
+            :disabled="isSubmittingComplete"
+            class="flex-1 bg-[#324d1d]/90 hover:bg-[#324d1d] text-white text-xs font-bold py-2 px-3 rounded-xl shadow-2xs active:scale-95 flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer"
+          >
+            <Loader2 v-if="isSubmittingComplete" :size="14" class="animate-spin" />
+            <CheckCircle2 v-else :size="14" />
+            <span>{{ isSubmittingComplete ? "Menyimpan..." : "Arsipkan & Selesai" }}</span>
+          </button>
+        </div>
+      </form>
+    </ModalDialog>
 
     <!-- MODAL EDIT LAHAN -->
     <ModalDialog
@@ -2605,6 +2990,7 @@ import { useRoute, useRouter } from "vue-router";
 import {
   api,
   FarmPlan,
+  FarmPlanHistoryItem,
   TimelinePhase,
   Farmland,
   Collaborator,
@@ -2612,6 +2998,14 @@ import {
 } from "@/services/api";
 import { useUserState, PERSONAS } from "@/services/userState";
 import FarmlandMapPicker from "@/components/FarmlandMapPicker.vue";
+import FarmHistoryPanel from "@/components/FarmHistoryPanel.vue";
+import ComparisonBarChart from "@/components/ui/ComparisonBarChart.vue";
+import {
+  downloadRabPlanPdf,
+  downloadRabPlanCsv,
+  downloadFarmResultPdf,
+  downloadFarmResultCsv,
+} from "@/utils/reportExporter";
 import {
   showConfirm,
   showSuccess,
@@ -2647,6 +3041,10 @@ import {
   Search,
   X,
   ChevronDown,
+  FileDown,
+  FileSpreadsheet,
+  CheckCircle2,
+  History,
 } from "lucide-vue-next";
 import FormLabel from "@/components/ui/FormLabel.vue";
 import ModalDialog from "@/components/ui/ModalDialog.vue";
@@ -2659,18 +3057,24 @@ const router = useRouter();
 const { currentUserId, currentPersona } = useUserState();
 
 // Top-Level Tab State (Synced with Sidebar Subgroup & Query Param)
-const topTab = ref<"rencana" | "kontrol">("rencana");
+const topTab = ref<"rencana" | "kontrol" | "histori">("rencana");
 const activePlanTab = ref<"rab" | "mitra">("rab");
 
-const setTopTab = (tab: "rencana" | "kontrol") => {
+const setTopTab = (tab: "rencana" | "kontrol" | "histori") => {
   topTab.value = tab;
   router.replace({ query: { ...route.query, tab } });
+  if (tab === "histori") {
+    loadRabHistory();
+  }
 };
 
 watch(
   () => route.query.tab,
   (newTab) => {
-    if (newTab === "kontrol" || newTab === "ceklis") {
+    if (newTab === "histori") {
+      topTab.value = "histori";
+      loadRabHistory();
+    } else if (newTab === "kontrol" || newTab === "ceklis") {
       topTab.value = "kontrol";
     } else {
       topTab.value = "rencana";
@@ -2689,6 +3093,71 @@ const isSavingToActive = ref(false);
 const isSavingDraft = ref(false);
 
 const plan = ref<FarmPlan | null>(null);
+const editingRabItemId = ref<string | null>(null);
+const showAddRabItemForm = ref(false);
+const newRabItem = ref({
+  name: "",
+  phase: "Biaya Lainnya",
+  quantity: 1,
+  unit: "Paket",
+  unit_price: 250000,
+  notes: "Komponen biaya tambahan kustom petani",
+});
+
+const recalculateRabTotals = () => {
+  if (!plan.value) return;
+  let totalBudget = 0;
+  for (const item of plan.value.budget_items) {
+    item.total_price = Math.round((Number(item.quantity) || 0) * (Number(item.unit_price) || 0));
+    totalBudget += item.total_price;
+  }
+  const fs = plan.value.financial_summary;
+  fs.total_budget = totalBudget;
+  fs.hpp_per_kg = fs.projected_yield_kg > 0 ? Math.round(totalBudget / fs.projected_yield_kg) : 0;
+  fs.projected_net_profit = fs.projected_revenue - totalBudget;
+  fs.roi_percentage =
+    totalBudget > 0 ? Math.round((fs.projected_net_profit / totalBudget) * 1000) / 10 : 0;
+};
+
+const toggleEditRabItem = (itemId: string) => {
+  editingRabItemId.value = editingRabItemId.value === itemId ? null : itemId;
+  recalculateRabTotals();
+};
+
+const removeRabItem = (itemId: string) => {
+  if (!plan.value) return;
+  plan.value.budget_items = plan.value.budget_items.filter((i) => i.id !== itemId);
+  if (editingRabItemId.value === itemId) editingRabItemId.value = null;
+  recalculateRabTotals();
+};
+
+const addCustomRabItem = () => {
+  if (!plan.value || !newRabItem.value.name.trim()) return;
+  const qty = Number(newRabItem.value.quantity) || 1;
+  const price = Number(newRabItem.value.unit_price) || 0;
+  plan.value.budget_items.push({
+    id: `bgt_custom_${Date.now().toString(36)}`,
+    phase: newRabItem.value.phase,
+    name: newRabItem.value.name.trim(),
+    category: "KUSTOM",
+    recommended_provider: "Penyedia Lokal / Swadaya",
+    quantity: qty,
+    unit: newRabItem.value.unit.trim() || "Paket",
+    unit_price: price,
+    total_price: Math.round(qty * price),
+    notes: newRabItem.value.notes,
+  });
+  recalculateRabTotals();
+  newRabItem.value = {
+    name: "",
+    phase: "Biaya Lainnya",
+    quantity: 1,
+    unit: "Paket",
+    unit_price: 250000,
+    notes: "Komponen biaya tambahan kustom petani",
+  };
+  showAddRabItemForm.value = false;
+};
 
 const form = ref({
   name: "",
@@ -2718,7 +3187,7 @@ const onCoordinatesUpdated = (data: {
 // Deteksi GPS & Rekomendasi Cerdas AI untuk Komoditas, Tanah, & Air
 const detectMyLocationAndAutoFillAI = () => {
   if (!navigator.geolocation) {
-    alert("Browser Anda tidak mendukung geolokasi GPS.");
+    showWarning("GPS Tidak Didukung", "Browser Anda tidak mendukung geolokasi GPS.");
     return;
   }
   isDetectingLocation.value = true;
@@ -2799,12 +3268,14 @@ const runCalculation = async () => {
       longitude: form.value.longitude,
       coordinates_label: form.value.coordinates_label,
       ownership_type: form.value.ownership_type,
-      rental_cost: form.value.ownership_type === 'SEWA' ? form.value.rental_cost : 0,
+      rental_cost: form.value.rental_cost || 3500000,
+      plan_name: form.value.name.trim() || `Rencana ${form.value.commodity} (${form.value.land_size_ha} Ha)`,
     });
     plan.value = res;
     wizardStep.value = 2; // Otomatis berpindah ke Step 2 (RAB)
+    loadRabHistory();
   } catch (err: any) {
-    alert(err.message || "Gagal menghitung rencana tani");
+    showError("Gagal Menghitung", err.message || "Gagal menghitung rencana tani");
   } finally {
     isLoading.value = false;
   }
@@ -2828,7 +3299,10 @@ const savePlanAsDraft = async () => {
         soil_type: form.value.soil_type,
         water_source: form.value.water_source,
         ownership_type: form.value.ownership_type,
-        rental_cost: form.value.ownership_type === 'SEWA' ? form.value.rental_cost : 0,
+        rental_cost: form.value.rental_cost || 3500000,
+        total_budget: plan.value?.financial_summary?.total_budget,
+        budget_items: plan.value?.budget_items || [],
+        financial_summary: plan.value?.financial_summary || null,
       },
       currentUserId.value,
     );
@@ -2836,7 +3310,7 @@ const savePlanAsDraft = async () => {
     await loadFarmlands();
     rencanaSubMode.value = "saved";
   } catch (err: any) {
-    alert(err.message || "Gagal menyimpan draft rencana");
+    showError("Gagal Menyimpan Draft", err.message || "Gagal menyimpan draft rencana");
   } finally {
     isSavingDraft.value = false;
   }
@@ -2954,7 +3428,10 @@ const savePlanToActiveFarmland = async () => {
         soil_type: form.value.soil_type,
         water_source: form.value.water_source,
         ownership_type: form.value.ownership_type,
-        rental_cost: form.value.ownership_type === 'SEWA' ? form.value.rental_cost : 0,
+        rental_cost: form.value.rental_cost || 3500000,
+        total_budget: plan.value?.financial_summary?.total_budget,
+        budget_items: plan.value?.budget_items || [],
+        financial_summary: plan.value?.financial_summary || null,
       },
       currentUserId.value,
     );
@@ -2992,18 +3469,195 @@ const savePlanToActiveFarmland = async () => {
 
 // --- MULTI-FARMLAND & DUAL CONTROL (TAB 2: KONTROL TANAM & MODAL) ---
 const farmlands = ref<Farmland[]>([]);
+const rabHistory = ref<FarmPlanHistoryItem[]>([]);
 const activeFarmId = ref<string>("");
 const activeFarmPlan = ref<FarmPlan | null>(null);
-const leftPanelTab = ref<"fase" | "kas">("fase");
+const leftPanelTab = ref<"fase" | "kas" | "log">("fase");
 const rightPanelTab = ref<"kemitraan" | "bukukas">("kemitraan");
 
 const draftFarmlands = computed(() => {
   return farmlands.value.filter((f) => f.status === "DRAFT");
 });
 
-const activeFarmlands = computed(() => {
-  return farmlands.value.filter((f) => f.status !== "DRAFT");
+const completedFarmlands = computed(() => {
+  return farmlands.value.filter((f) => f.status === "COMPLETED");
 });
+
+const activeFarmlands = computed(() => {
+  return farmlands.value.filter((f) => f.status !== "DRAFT" && f.status !== "COMPLETED");
+});
+
+const farmerReportIdentity = computed(() => ({
+  name: currentPersona.value?.name || "Pak Joko",
+  username: currentPersona.value?.username || "pak_joko",
+  location: currentPersona.value?.location || "Desa Sukamaju, Jawa Timur",
+  phone: (currentPersona.value as any)?.whatsapp_number || "08123456789",
+}));
+
+const loadRabHistory = async () => {
+  try {
+    rabHistory.value = await api.getFarmPlanHistory(currentUserId.value);
+  } catch (err) {
+    console.error("Error loading RAB history:", err);
+  }
+};
+
+const handleDeleteRabHistory = async (historyId: string) => {
+  const confirmed = await showConfirm({
+    title: "Hapus Riwayat RAB?",
+    text: "Catatan perencanaan RAB ini akan dihapus dari daftar histori.",
+    confirmButtonText: "Hapus",
+    cancelButtonText: "Batal",
+    isDanger: true,
+  });
+  if (!confirmed) return;
+  try {
+    await api.deleteFarmPlanHistory(historyId);
+    rabHistory.value = rabHistory.value.filter((h) => h.id !== historyId);
+    showSuccess("Riwayat Dihapus", "Riwayat perencanaan RAB berhasil dihapus.");
+  } catch (err: any) {
+    showError("Gagal Menghapus", err.message || "Gagal menghapus riwayat RAB");
+  }
+};
+
+const handleLoadRabToWizard = (item: FarmPlanHistoryItem) => {
+  form.value = {
+    name: item.plan_name || "",
+    land_size_ha: item.land_size_ha,
+    ownership_type: item.ownership_type || "MILIK_SENDIRI",
+    rental_cost: item.rental_cost || 3500000,
+    commodity: item.commodity,
+    soil_type: item.soil_type || "Lempung Berliat (Subur)",
+    water_source: item.water_source || "Irigasi Teknis Bendungan",
+    location: item.location,
+    latitude: item.latitude || -7.2504,
+    longitude: item.longitude || 112.7512,
+    coordinates_label: item.coordinates_label || `${item.location}`,
+  };
+  plan.value = item;
+  setTopTab("rencana");
+  rencanaSubMode.value = "wizard";
+  wizardStep.value = 2;
+};
+
+const handleOpenFarmControl = async (farm: Farmland) => {
+  await selectFarmland(farm);
+  setTopTab("kontrol");
+};
+
+const handleDownloadCurrentRabPdf = () => {
+  if (!plan.value) return;
+  downloadRabPlanPdf(
+    plan.value,
+    form.value.name.trim() || `Rencana ${plan.value.commodity}`,
+    farmerReportIdentity.value,
+    form.value.ownership_type
+  );
+};
+
+const handleDownloadCurrentRabCsv = () => {
+  if (!plan.value) return;
+  downloadRabPlanCsv(
+    plan.value,
+    form.value.name.trim() || `Rencana ${plan.value.commodity}`,
+    farmerReportIdentity.value
+  );
+};
+
+const handleDownloadDraftPdf = async (draft: Farmland) => {
+  try {
+    const calculated = await api.calculateFarmPlan({
+      land_size_ha: draft.land_size_ha,
+      commodity: draft.commodity,
+      soil_type: draft.soil_type,
+      water_source: draft.water_source,
+      location: draft.location,
+      latitude: draft.latitude,
+      longitude: draft.longitude,
+      ownership_type: draft.ownership_type,
+      rental_cost: draft.rental_cost,
+      skip_history: true,
+    });
+    downloadRabPlanPdf(calculated, draft.name, farmerReportIdentity.value, draft.ownership_type);
+  } catch (err: any) {
+    showError("Gagal Mengunduh PDF", err.message || "Gagal membuat berkas proposal RAB");
+  }
+};
+
+const handleDownloadActiveFarmPdf = () => {
+  if (!activeFarm.value) return;
+  downloadFarmResultPdf(activeFarm.value, farmerReportIdentity.value, activeFarmPlan.value);
+};
+
+const handleDownloadActiveFarmCsv = () => {
+  if (!activeFarm.value) return;
+  downloadFarmResultCsv(activeFarm.value, farmerReportIdentity.value);
+};
+
+// --- MODAL SELESAIKAN MUSIM & CATAT HASIL PANEN ---
+const isCompleteFarmModalOpen = ref(false);
+const isSubmittingComplete = ref(false);
+const completeFarmForm = ref({
+  actual_yield_kg: 5000,
+  actual_selling_price_per_kg: 6850,
+  harvest_date: new Date().toISOString().split("T")[0],
+  notes: "",
+  sync_to_lumbung: true,
+});
+
+const openCompleteFarmModal = () => {
+  if (!activeFarm.value) return;
+  const estYield = Math.round((activeFarm.value.land_size_ha || 1) * 6200);
+  completeFarmForm.value = {
+    actual_yield_kg: estYield,
+    actual_selling_price_per_kg: 6850,
+    harvest_date: new Date().toISOString().split("T")[0],
+    notes: "",
+    sync_to_lumbung: true,
+  };
+  isCompleteFarmModalOpen.value = true;
+};
+
+const completePreview = computed(() => {
+  const revenue = Math.round(
+    (Number(completeFarmForm.value.actual_yield_kg) || 0) *
+      (Number(completeFarmForm.value.actual_selling_price_per_kg) || 0)
+  );
+  const cost =
+    totalSpentValue.value > 0
+      ? totalSpentValue.value
+      : activeFarm.value?.total_budget ||
+        Math.round((activeFarm.value?.land_size_ha || 1) * 6400000);
+  const profit = revenue - cost;
+  const roi = cost > 0 ? Math.round((profit / cost) * 1000) / 10 : 0;
+  return { revenue, cost, profit, roi };
+});
+
+const handleCompleteFarmland = async () => {
+  if (!activeFarm.value) return;
+  try {
+    isSubmittingComplete.value = true;
+    const res = await api.completeFarmland(activeFarm.value.id, {
+      actual_yield_kg: completeFarmForm.value.actual_yield_kg,
+      actual_selling_price_per_kg: completeFarmForm.value.actual_selling_price_per_kg,
+      harvest_date: completeFarmForm.value.harvest_date,
+      notes: completeFarmForm.value.notes,
+      sync_to_lumbung: completeFarmForm.value.sync_to_lumbung,
+    });
+    isCompleteFarmModalOpen.value = false;
+    await loadFarmlands();
+    window.dispatchEvent(new CustomEvent("agribuddy:refresh-farmlands"));
+    setTopTab("histori");
+    showSuccess(
+      "Musim Panen Selesai!",
+      res.message || "Hasil panen berhasil diarsipkan ke Histori & Laporan."
+    );
+  } catch (err: any) {
+    showError("Gagal Menyelesaikan", err.message || "Gagal menyelesaikan siklus panen");
+  } finally {
+    isSubmittingComplete.value = false;
+  }
+};
 
 const activeFarm = computed(() => {
   return (
@@ -3051,6 +3705,7 @@ const loadActiveFarmPlan = async (farm: Farmland) => {
       coordinates_label: `${farm.latitude ? farm.latitude.toFixed(4) : "-7.2504"}, ${farm.longitude ? farm.longitude.toFixed(4) : "112.7512"} (${farm.location})`,
       ownership_type: (farm as any).ownership_type,
       rental_cost: (farm as any).rental_cost,
+      skip_history: true,
     });
     if (farm.timeline_phases && farm.timeline_phases.length > 0) {
       res.timeline_phases = farm.timeline_phases;
@@ -3267,6 +3922,25 @@ const getActualCostForPhase = (phase: TimelinePhase) => {
   return sum > 0 ? sum : phase.actual_cost || 0;
 };
 
+const phaseBudgetChartItems = computed(() => {
+  const phases =
+    activeFarm.value?.timeline_phases ||
+    activeFarmPlan.value?.timeline_phases ||
+    plan.value?.timeline_phases ||
+    [];
+  return phases.map((p) => {
+    const alloc = getPhaseAllocatedBudget(p);
+    const actual = getActualCostForPhase(p);
+    const pct = alloc > 0 ? Math.round((actual / alloc) * 100) : 0;
+    return {
+      label: `Fase ${p.step_no}: ${p.name.replace(/^Fase \d+:\s*/i, '')}`,
+      meta: `${pct}% serapan`,
+      primary: alloc,
+      secondary: actual,
+    };
+  });
+});
+
 const getPhaseCategory = (stepNo: number) => {
   switch (stepNo) {
     case 1:
@@ -3323,7 +3997,7 @@ const loadFarmlands = async () => {
   try {
     const list = await api.getFarmlands(currentUserId.value);
     farmlands.value = list;
-    const activeList = list.filter((f) => f.status !== "DRAFT");
+    const activeList = list.filter((f) => f.status !== "DRAFT" && f.status !== "COMPLETED");
     if (activeList.length > 0) {
       const savedFarmId =
         localStorage.getItem(`agribuddy_active_farm_${currentUserId.value}`) ||
@@ -3393,7 +4067,7 @@ const handleCreateFarmland = async () => {
     await loadFarmlands();
     selectFarmland(created);
   } catch (err: any) {
-    alert(err.message || "Gagal menambahkan petak sawah");
+    showError("Gagal Menambahkan Lahan", err.message || "Gagal menambahkan petak sawah");
   } finally {
     isSubmittingFarm.value = false;
   }
@@ -3752,10 +4426,6 @@ const selectUserToTag = (user: any) => {
   isCollabDropdownOpen.value = false;
 };
 
-import {
-  PlusCircle
-} from 'lucide-vue-next';
-
 const clearSelectedUser = () => {
   selectedUserToTag.value = null;
   newCollabForm.value.user_id = "";
@@ -4045,13 +4715,16 @@ const contactProvider = (providerName: string) => {
 
 watch(currentUserId, () => {
   loadFarmlands();
+  loadRabHistory();
 });
 
 onMounted(async () => {
-  if (route.query.tab === "kontrol" || route.query.tab === "ceklis") {
+  if (route.query.tab === "histori") {
+    topTab.value = "histori";
+  } else if (route.query.tab === "kontrol" || route.query.tab === "ceklis") {
     topTab.value = "kontrol";
   }
-  await loadFarmlands();
+  await Promise.all([loadFarmlands(), loadRabHistory()]);
   // Pre-calculate initial plan for Tab 1 if not yet calculated
   if (!plan.value) {
     try {
@@ -4064,6 +4737,7 @@ onMounted(async () => {
         latitude: form.value.latitude,
         longitude: form.value.longitude,
         coordinates_label: form.value.coordinates_label,
+        skip_history: true,
       });
       plan.value = res;
     } catch (e) {
@@ -4074,7 +4748,8 @@ onMounted(async () => {
   // Listen ke event navigasi tab dari WebTopBar Row 2 (mobile)
   const onRencanaTabEvent = (e: Event) => {
     const tab = (e as CustomEvent).detail?.tab;
-    if (tab === "kontrol" || tab === "ceklis") setTopTab("kontrol");
+    if (tab === "histori") setTopTab("histori");
+    else if (tab === "kontrol" || tab === "ceklis") setTopTab("kontrol");
     else setTopTab("rencana");
   };
   window.addEventListener("agribuddy:rencana-tab", onRencanaTabEvent);

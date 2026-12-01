@@ -66,6 +66,11 @@ router.get('/samples', (req: Request, res: Response) => {
       key: "healthy",
       title: "Sampel 4: Daun Hijau Segar",
       hint: "Daun Padi Sehat Tanpa Gejala Penyakit"
+    },
+    {
+      key: "non_rice",
+      title: "Sampel Negatif: Citra Non-Daun Padi",
+      hint: "Uji Skenario Negatif: Objek di luar tanaman padi"
     }
   ]);
 });
